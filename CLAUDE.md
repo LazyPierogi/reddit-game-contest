@@ -1,0 +1,51 @@
+# CLAUDE.md
+
+> The global contract owns collaboration, authorization, safety, evidence, and general quality behavior. This file records only project-specific truth.
+
+## Mission
+
+Build one original daily game for Reddit on Devvit Web and enter it in Reddit's Daily Games Hackathon 2026 (https://redditgameofday2026.devpost.com). Players get a short, fair, fresh challenge each day, with a clear result card and a reason to return.
+
+Deadline: Tuesday 2026-12-08, 18:00 Pacific Time. Judging runs 2026-12-09 to 2026-12-16.
+
+## Project Language
+
+- **Daily Game**: bite-sized daily experience with a satisfying loop, fresh content each day, and replay value.
+- **Devvit Web**: Reddit's developer platform for web-tech apps (React, Phaser, three.js, or an engine) shown in Interactive Posts.
+- **Demo post**: public post in our own subreddit that runs the game. Judges score this post.
+- **Upload vs publish**: we upload and playtest only. We do NOT submit the app for Reddit App Review before the contest ends.
+
+## Architecture And Ownership
+
+Not decided yet. The game concept, framework, and Devvit template are open. See `docs/PROJECT_MEMORY.md` for open questions. Once chosen, record the owning modules in `docs/CODEBASE_MAP.md`.
+
+## Source Boundaries
+
+- The game must run on Reddit through Devvit Web. A game that does not run on Reddit cannot place.
+- Comply with Devvit Rules (https://developers.reddit.com/docs/devvit_rules) and Reddit Developer Terms.
+- Use only assets (art, audio, fonts, code) we own or are licensed to use. Record provenance for third-party assets in `docs/PROJECT_MEMORY.md`.
+- Never commit Reddit credentials, tokens, or Devvit auth files.
+
+## Delivery Constraints
+
+Submission needs: app listing link on developers.reddit.com, public demo post link, and a detailed root `README.md` describing the game and how to play. A public code repository link is optional. Do not request App Review publishing. The demo experience must be self-explanatory. Uploading the app, creating the subreddit and posts, and the Devpost submission are manual steps for Mario.
+
+Judging criteria to design against: Delightful UX, Polish (close to publishable), Reddit-y (community, not Reddit as theme), Daily Content.
+
+Avoid: AI-slop look, on-the-nose Reddit theming (karma, Snoo), common ideas (space shooters, clones, simple platformers, collaborative storytelling, trivia), UI that does not fit the viewport.
+
+## Owned Docs And Routes
+
+- [docs/PROJECT_MEMORY.md](docs/PROJECT_MEMORY.md): current truth, decisions, open questions.
+- [docs/STARTUP_CHECKLIST.md](docs/STARTUP_CHECKLIST.md): orientation and bootstrap integrity.
+- [docs/CODEBASE_MAP.md](docs/CODEBASE_MAP.md): ownership map.
+- [docs/VERIFICATION_MATRIX.md](docs/VERIFICATION_MATRIX.md): proof routes.
+- [docs/SECURITY.md](docs/SECURITY.md): security profile and deploy gate.
+
+## Verification Additions
+
+Playtest in the Devvit playtest flow on a real subreddit. Build and unit tests cannot prove Reddit-hosted behavior. See the verification matrix.
+
+## Deliberate Exceptions
+
+None.
