@@ -2,7 +2,7 @@
 
 ## Quick Route
 
-No code yet. After scaffolding with the Devvit Web template, record here: the client (game UI), the server (Devvit endpoints, Redis state), the post-creation entry, and `devvit.json`.
+No game code yet. The technical spike brief is in [HANDOFF_TECH_SPIKE.md](HANDOFF_TECH_SPIKE.md). After scaffolding with the Devvit Web template, record here: the client (game UI), the server (Devvit endpoints, Redis state), the post-creation entry, and `devvit.json`.
 
 ## Escalation Only
 
@@ -17,6 +17,8 @@ Open Reddit's Devvit docs (https://developers.reddit.com/docs) when touching Int
 | Persistence (streaks, scores) | TBD | TBD |
 | Reddit integration (posts, comments, flair, Journeys) | TBD | TBD |
 | `README.md` (contest requirement) | `README.md` at root | Manual read-through |
+| Game design spec | `docs/GAME_DESIGN.md` | Read-through against decisions in `docs/PROJECT_MEMORY.md` |
+| Reference rules engine and paper puzzles (until the TypeScript port) | `docs/prototype/paper_kit.py` | `python3 docs/prototype/paper_kit.py` checks every solution and trap |
 
 ## Shared Boundaries
 

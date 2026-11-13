@@ -17,7 +17,7 @@ Deadline: Tuesday 2026-12-08, 18:00 Pacific Time. Judging runs 2026-12-09 to 202
 
 ## Architecture And Ownership
 
-Not decided yet. The game concept, framework, and Devvit template are open. See `docs/PROJECT_MEMORY.md` for open questions. Once chosen, record the owning modules in `docs/CODEBASE_MAP.md`.
+Concept chosen: Diorama Puzzle (see `docs/GAME_DESIGN.md`). Framework and Devvit template are open; see `docs/PROJECT_MEMORY.md`. Once chosen, record the owning modules in `docs/CODEBASE_MAP.md`.
 
 ## Source Boundaries
 
@@ -37,6 +37,9 @@ Avoid: AI-slop look, on-the-nose Reddit theming (karma, Snoo), common ideas (spa
 ## Owned Docs And Routes
 
 - [docs/PROJECT_MEMORY.md](docs/PROJECT_MEMORY.md): current truth, decisions, open questions.
+- [docs/GAME_DESIGN.md](docs/GAME_DESIGN.md): game design spec (experience, rules, tile catalog, first five minutes).
+- [docs/HANDOFF_TECH_SPIKE.md](docs/HANDOFF_TECH_SPIKE.md): next phase, technical spike brief and findings.
+- [docs/prototype/](docs/prototype/): paper prototype kit and the reference rules engine (`paper_kit.py`).
 - [docs/STARTUP_CHECKLIST.md](docs/STARTUP_CHECKLIST.md): orientation and bootstrap integrity.
 - [docs/CODEBASE_MAP.md](docs/CODEBASE_MAP.md): ownership map.
 - [docs/VERIFICATION_MATRIX.md](docs/VERIFICATION_MATRIX.md): proof routes.

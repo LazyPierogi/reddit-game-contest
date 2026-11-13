@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Diorama Paper Kit</title><style>
+@page { size: A4; margin: 12mm; }
+:root { --ink:#2b2420; --paper:#fbf7ef; --line:#d8cfc2; }
+* { box-sizing: border-box; }
+body { margin:0; background:var(--paper); color:var(--ink); font: 11pt/1.45 Georgia, 'Times New Roman', serif; }
+.page { max-width: 186mm; margin: 0 auto; padding: 8mm 0; page-break-after: always; break-after: page; }
+h1, h2 { font-family: 'Trebuchet MS', Verdana, sans-serif; margin: 0 0 4mm; }
+h1 { font-size: 22pt; } h2 { font-size: 18pt; } h3 { font-family: 'Trebuchet MS', Verdana, sans-serif; margin: 5mm 0 2mm; }
+.kicker { text-transform: uppercase; letter-spacing: .12em; font: 9pt 'Trebuchet MS', Verdana, sans-serif; margin: 0 0 1mm; color:#7a6a5a; }
+.scene { font-style: italic; font-size: 13pt; margin: 0 0 4mm; }
+.goals .main { font-weight: bold; margin: 0; } .goals ul { margin: 1mm 0 3mm; padding-left: 5mm; list-style: none; }
+.tray { margin: 0 0 4mm; } .note { font-size: 9pt; color:#6a5d50; }
+.rules li { margin-bottom: 2mm; }
+table.board { border-collapse: collapse; margin: 0 auto 3mm; }
+.board th { font: 9pt 'Trebuchet MS', Verdana, sans-serif; color:#7a6a5a; width: 6mm; }
+.board td { width: 26mm; height: 26mm; border: 1px solid var(--line); background: #eef0dc; text-align: center;
+  vertical-align: middle; font: bold 9pt 'Trebuchet MS', Verdana, sans-serif; }
+.board td i, .board td small { display:block; font-style: normal; font-weight: normal; font-size: 7pt; opacity: .85; }
+.crack { background-image: repeating-linear-gradient(135deg, transparent 0 7px, rgba(0,0,0,.18) 7px 8px) !important; }
+.tiles { display: grid; grid-template-columns: repeat(6, 26mm); gap: 0; justify-content: center; }
+.tile { width: 26mm; height: 26mm; border: 1px dashed #555; display: flex; align-items: center; justify-content: center;
+  text-align: center; padding: 2mm; font: bold 9pt 'Trebuchet MS', Verdana, sans-serif; }
+.token { background: #fff; border-radius: 50%; }
+.facil { margin-bottom: 4mm; } .facil li { margin-bottom: 1.5mm; font-size: 10pt; }
+* { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+</style></head><body>
+
+<section class="page">
+  <p class="kicker">Diorama · paper prototype v0</p>
+  <h1>Rules card</h1>
+  <ol class="rules">
+    <li><b>Goal.</b> Complete the main goal. Then collect up to three ★. Stars say what to achieve, never how.</li>
+    <li><b>Your set.</b> Every tile for today is on the table from the start. You do not have to use all of them.</li>
+    <li><b>Place.</b> Put a tile on an empty square. Water, houses, trees, and mills go on meadow. A bridge goes on water. Walls and masonry blocks go on meadow or on water.</li>
+    <li><b>Water flows</b> from the spring through touching water squares (up, down, left, right). A bridge lets water flow under it. Water may also be laid under a wall or block, but an uncarved wall or block on water <b>stops</b> the flow.</li>
+    <li><b>Pickaxe.</b> One use carves one opening in masonry (walls and blocks only). The object stays.
+      <ul><li>Wall on meadow → gate: people can walk through.</li>
+      <li>Wall on water → water arch: water and boats pass, people cannot.</li>
+      <li>Masonry block → underpass: water and boats pass below, people walk on top.</li></ul>
+      Anchors, wood, houses, trees, and mills cannot be carved.</li>
+    <li><b>People walk</b> up, down, left, right over meadow, bridges, masonry blocks, and gates. Water, houses, trees, mills, uncarved walls, and anchors block them.</li>
+    <li><b>Boat and mill.</b> The boat arrives if flowing water touches the jetty. A mill turns if flowing water touches it.</li>
+    <li><b>Houses together</b> means touching up, down, left, or right.</li>
+    <li><b>Bring to life.</b> At any time, say “Bring to life”. The facilitator moves the boat and the people with their fingers and shows where they stop. It is free. Use it often.</li>
+    <li><b>Undo</b> is free: take any tile you placed back, or remove a carved chip and get the pickaxe use back.</li>
+  </ol>
+  <h3>Facilitator notes</h3>
+  <ul class="rules">
+    <li>Read the scene sentence aloud. Do not explain the solution. Answer rule questions only by pointing at this card.</li>
+    <li>Time each puzzle: time to the main goal, time to each star, total time. Count how often the tester asks for “Bring to life”.</li>
+    <li>After each puzzle ask: What was the moment you liked most? Where were you confused? Did your diorama feel like yours?</li>
+    <li>Solutions are on the last page. Do not show them to the tester.</li>
+  </ul>
+</section>
+<section class="page">
+  <p class="kicker">Puzzle 1 · Easy</p>
+  <h2>Bram and the storm</h2>
+  <p class="scene">“Bram the fisherman must sail home before the storm, then fetch bread from the bakery.”</p>
+  <div class="goals"><p class="main">Main goal: The boat reaches the jetty</p><ul><li>★ Bram walks from his house to the bakery</li><li>★ Three houses stand together, Bram's included</li><li>★ A mill turns</li></ul></div>
+  <p class="tray"><b>Today's set:</b> Water ×6 · Bridge ×1 · Masonry block ×1 · House ×2 · Mill ×1 · Pickaxe use ×1</p>
+  <table class="board"><tr><th></th><th>1</th><th>2</th><th>3</th><th>4</th><th>5</th></tr><tr><th>A</th><td></td><td></td><td class="anchor" style="background:#c46a4a;color:#fff">Home<small>Bram</small><i>anchor</i></td><td></td><td></td></tr><tr><th>B</th><td class="anchor" style="background:#5b8fb0;color:#fff">Spring<i>anchor</i></td><td></td><td></td><td></td><td></td></tr><tr><th>C</th><td></td><td></td><td></td><td></td><td></td></tr><tr><th>D</th><td></td><td></td><td></td><td></td><td class="anchor" style="background:#7a5a3a;color:#fff">Jetty<i>anchor</i></td></tr><tr><th>E</th><td></td><td></td><td class="anchor" style="background:#d9a441;color:#2b2420">Bakery<i>anchor</i></td><td></td><td></td></tr></table>
+  <p class="note">Empty squares are meadow. Coloured squares are printed on the board: anchors never change; grey walls can be carved.</p>
+</section>
+<section class="page">
+  <p class="kicker">Puzzle 2 · Medium</p>
+  <h2>Mira's mill runs dry</h2>
+  <p class="scene">“The old town wall cut off Mira's mill from the spring. Bring the water back.”</p>
+  <div class="goals"><p class="main">Main goal: Mira's mill turns</p><ul><li>★ Mira walks from her house to her mill</li><li>★ A forest of 3 trees grows</li><li>★ Two houses stand on the riverbank</li></ul></div>
+  <p class="tray"><b>Today's set:</b> Water ×4 · Masonry block ×1 · House ×2 · Tree ×3 · Pickaxe use ×2</p>
+  <table class="board"><tr><th></th><th>1</th><th>2</th><th>3</th><th>4</th><th>5</th></tr><tr><th>A</th><td></td><td></td><td class="anchor" style="background:#5b8fb0;color:#fff">Spring<i>anchor</i></td><td></td><td class="anchor" style="background:#c46a4a;color:#fff">Home<small>Mira</small><i>anchor</i></td></tr><tr><th>B</th><td></td><td></td><td></td><td></td><td></td></tr><tr><th>C</th><td class="start crack" style="background:#b9ada0;color:#2b2420">Wall<i>carvable</i></td><td class="start crack" style="background:#b9ada0;color:#2b2420">Wall<i>carvable</i></td><td class="start crack" style="background:#b9ada0;color:#2b2420">Wall<i>carvable</i></td><td class="start crack" style="background:#b9ada0;color:#2b2420">Wall<i>carvable</i></td><td class="start crack" style="background:#b9ada0;color:#2b2420">Wall<i>carvable</i></td></tr><tr><th>D</th><td></td><td></td><td></td><td></td><td></td></tr><tr><th>E</th><td></td><td class="anchor" style="background:#8a6e4b;color:#fff">Mill<i>anchor</i></td><td></td><td></td><td></td></tr></table>
+  <p class="note">Empty squares are meadow. Coloured squares are printed on the board: anchors never change; grey walls can be carved.</p>
+</section>
+<section class="page">
+  <p class="kicker">Puzzle 3 · Hard</p>
+  <h2>Lantern night</h2>
+  <p class="scene">“Tonight is the lantern festival. Mira must reach the bakery, and the river boat brings the lanterns.”</p>
+  <div class="goals"><p class="main">Main goal: The lantern boat reaches the jetty</p><ul><li>★ Mira walks from her house to the bakery</li><li>★ Four houses stand together, Mira's included</li><li>★ A mill turns</li></ul></div>
+  <p class="tray"><b>Today's set:</b> Water ×9 · Masonry block ×1 · House ×3 · Mill ×1 · Pickaxe use ×2</p>
+  <table class="board"><tr><th></th><th>1</th><th>2</th><th>3</th><th>4</th><th>5</th><th>6</th></tr><tr><th>A</th><td class="anchor" style="background:#5b8fb0;color:#fff">Spring<i>anchor</i></td><td></td><td></td><td></td><td></td><td class="anchor" style="background:#c46a4a;color:#fff">Home<small>Mira</small><i>anchor</i></td></tr><tr><th>B</th><td></td><td></td><td></td><td></td><td></td><td></td></tr><tr><th>C</th><td></td><td></td><td></td><td></td><td></td><td></td></tr><tr><th>D</th><td class="start crack" style="background:#b9ada0;color:#2b2420">Wall<i>carvable</i></td><td class="start crack" style="background:#b9ada0;color:#2b2420">Wall<i>carvable</i></td><td class="start crack" style="background:#b9ada0;color:#2b2420">Wall<i>carvable</i></td><td></td><td></td><td></td></tr><tr><th>E</th><td></td><td></td><td></td><td></td><td></td><td></td></tr><tr><th>F</th><td class="anchor" style="background:#d9a441;color:#2b2420">Bakery<i>anchor</i></td><td></td><td></td><td></td><td></td><td class="anchor" style="background:#7a5a3a;color:#fff">Jetty<i>anchor</i></td></tr></table>
+  <p class="note">Empty squares are meadow. Coloured squares are printed on the board: anchors never change; grey walls can be carved.</p>
+</section>
+<section class="page">
+  <h2>Cut-out tiles</h2>
+  <p class="note">Cut along the lines. Enough for every puzzle. Place a black “Carved opening” chip on a wall or masonry block when the pickaxe strikes it, and put one pickaxe card back in the box.</p>
+  <div class="tiles"><div class="tile" style="background:#8fc1d9;color:#1d3b4a">Water</div><div class="tile" style="background:#8fc1d9;color:#1d3b4a">Water</div><div class="tile" style="background:#8fc1d9;color:#1d3b4a">Water</div><div class="tile" style="background:#8fc1d9;color:#1d3b4a">Water</div><div class="tile" style="background:#8fc1d9;color:#1d3b4a">Water</div><div class="tile" style="background:#8fc1d9;color:#1d3b4a">Water</div><div class="tile" style="background:#8fc1d9;color:#1d3b4a">Water</div><div class="tile" style="background:#8fc1d9;color:#1d3b4a">Water</div><div class="tile" style="background:#8fc1d9;color:#1d3b4a">Water</div><div class="tile" style="background:#8fc1d9;color:#1d3b4a">Water</div><div class="tile" style="background:#b88a5a;color:#fff">Bridge</div><div class="tile" style="background:#b88a5a;color:#fff">Bridge</div><div class="tile crack" style="background:#cfc3b4;color:#2b2420">Masonry block</div><div class="tile crack" style="background:#cfc3b4;color:#2b2420">Masonry block</div><div class="tile" style="background:#e08a6a;color:#fff">House</div><div class="tile" style="background:#e08a6a;color:#fff">House</div><div class="tile" style="background:#e08a6a;color:#fff">House</div><div class="tile" style="background:#e08a6a;color:#fff">House</div><div class="tile" style="background:#7fa86f;color:#fff">Tree</div><div class="tile" style="background:#7fa86f;color:#fff">Tree</div><div class="tile" style="background:#7fa86f;color:#fff">Tree</div><div class="tile" style="background:#7fa86f;color:#fff">Tree</div><div class="tile" style="background:#a78761;color:#fff">Mill</div><div class="tile" style="background:#a78761;color:#fff">Mill</div><div class="tile" style="background:#f2ead9;color:#2b2420">Pickaxe use</div><div class="tile" style="background:#f2ead9;color:#2b2420">Pickaxe use</div><div class="tile" style="background:#f2ead9;color:#2b2420">Pickaxe use</div><div class="tile" style="background:#2b2420;color:#fff">Carved opening</div><div class="tile" style="background:#2b2420;color:#fff">Carved opening</div><div class="tile" style="background:#2b2420;color:#fff">Carved opening</div><div class="tile" style="background:#2b2420;color:#fff">Carved opening</div><div class="tile token">Boat</div><div class="tile token">Bram</div><div class="tile token">Mira</div></div>
+</section>
+<section class="page"><p class="kicker">Facilitator only</p><h2>Solutions and what to watch</h2>
+<p class="note">Every solution below was checked by <code>paper_kit.py</code>. Testers will find others; record them.</p>
+
+<div class="facil">
+  <h3>Puzzle 1: Bram and the storm</h3>
+  <ul><li><b>Intended: bridge</b> (⛵/⚙ yes · ★★★)<br>Water: B2, C2, C3, C4, D4; Bridge: C3; House: A2, A4; Mill: D2</li><li><b>Alternative: masonry block + pickaxe underpass</b> (⛵/⚙ yes · ★★★)<br>Water: B2, C2, C3, C4, D4; Masonry block: C3; House: A2, A4; Mill: D2; Pickaxe on: C3</li><li><b>Alternative: river along row B, bridge at Bram's door</b> (⛵/⚙ yes · ★★★)<br>Water: B2, B3, B4, C4, D4; Bridge: B3; House: A2, A4; Mill: C2</li><li><b>Trap: mill at Bram's door walls him in</b> (⛵/⚙ yes · ☆★★)<br>Water: B2, C2, C3, C4, D4; Bridge: C3; House: A2, A4; Mill: B3</li></ul>
+  <p><b>Watch for:</b></p><ul><li>Does the tester read the flowing water as 'the river stops here'?</li><li>Does anyone try 'Bring to life' before the river is finished? (Encourage it.)</li><li>Do they find the masonry-plus-pickaxe crossing without a hint?</li><li>Trap: with houses at A2 and A4, Bram's only exit is B3. Anything placed there (mill, house) walls him in.</li></ul>
+</div>
+<div class="facil">
+  <h3>Puzzle 2: Mira's mill runs dry</h3>
+  <ul><li><b>Intended: river bends left, Mira keeps her side</b> (⛵/⚙ yes · ★★★)<br>Water: A2, B2, C2, D2; House: B1, D1; Tree: A4, B4, B3; Pickaxe on: C2, C5</li><li><b>Trap: straight river cuts Mira off (needs a third strike)</b> (⛵/⚙ yes · ☆★★)<br>Water: B3, C3, D3, E3; House: B2, D2; Tree: D4, E4, E5; Pickaxe on: C3, C5</li></ul>
+  <p><b>Watch for:</b></p><ul><li>Do they understand that the wall is carvable without being told? (Crack texture on the wall cards.)</li><li>Do they spend the first strike on the water arch, then discover they need a gate for Mira?</li><li>The shortest river (straight down) puts Mira on the wrong side. Do they discover the bend, and how?</li><li>Does the forest compete with Mira's walking route on the right side?</li></ul>
+</div>
+<div class="facil">
+  <h3>Puzzle 3: Lantern night</h3>
+  <ul><li><b>Intended: underpass at D4 plus gate at D3</b> (⛵/⚙ yes · ★★★)<br>Water: A2, B2, B3, C3, C4, D4, E4, E5, F5; Masonry block: D4; House: A5, A4, A3; Mill: B4; Pickaxe on: D4, D3</li><li><b>Trap: houses around Mira's door</b> (⛵/⚙ yes · ☆★★)<br>Water: A2, B2, B3, C3, C4, D4, E4, E5, F5; Masonry block: D4; House: A5, B6, B5; Mill: C2; Pickaxe on: D4, D3</li></ul>
+  <p><b>Watch for:</b></p><ul><li>How long until they notice that a single crossing cell must touch land on both sides?</li><li>Do they try the water arch through the old wall and then run out of strikes?</li><li>Do the four houses box Mira in? Does the tester see why on 'Bring to life'?</li><li>Is this too hard for a 2 to 4 minute daily? Note the time to the first star and to three stars.</li></ul>
+</div></section>
+</body></html>
