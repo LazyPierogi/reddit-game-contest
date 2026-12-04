@@ -9,7 +9,7 @@ import {
   type Board,
   type Cell,
 } from '../../shared/engine.ts';
-import { CAMERA, LEVEL, MOTION, PALETTE } from './look.ts';
+import { CAMERA, CAPTURE, LEVEL, MOTION, PALETTE } from './look.ts';
 import { buildProp, propSignature, type PropSpec } from './props.ts';
 import { Terrain } from './terrain.ts';
 
@@ -312,20 +312,76 @@ export class Diorama {
     this.running = false;
   }
 
-  /** Renders one frame and returns a JPEG of the canvas. */
-  capture(maxWidth = 1080): string {
+  /**
+   * Renders one frame and returns an image cropped to the board.
+   * 'share': square JPEG on paper, board centred. 'still': tight transparent
+   * WebP whose bounds match fit(), so the inline view can show it before
+   * three.js loads and the live scene lands on the same spot.
+   */
+  capture(kind: 'share' | 'still' = 'share'): string {
     this.renderer.render(this.scene, this.camera);
     const src = this.opts.canvas;
-    const scale = Math.min(1, maxWidth / src.width);
+    const r = this.boardRectPx();
     const out = document.createElement('canvas');
-    out.width = Math.round(src.width * scale);
-    out.height = Math.round(src.height * scale);
     const ctx = out.getContext('2d');
     if (!ctx) return src.toDataURL('image/jpeg', 0.85);
-    ctx.fillStyle = '#efe6d6';
-    ctx.fillRect(0, 0, out.width, out.height);
-    ctx.drawImage(src, 0, 0, out.width, out.height);
-    return out.toDataURL('image/jpeg', 0.85);
+    if (kind === 'still') {
+      const scale = Math.min(1, CAPTURE.stillMaxPx / Math.max(r.w, r.h));
+      out.width = Math.round(r.w * scale);
+      out.height = Math.round(r.h * scale);
+      ctx.drawImage(src, r.x, r.y, r.w, r.h, 0, 0, out.width, out.height);
+      return out.toDataURL('image/webp', CAPTURE.stillQuality);
+    }
+    const side = CAPTURE.sharePx;
+    const scale = (side * CAPTURE.shareFill) / Math.max(r.w, r.h);
+    const w = r.w * scale;
+    const h = r.h * scale;
+    out.width = out.height = side;
+    ctx.fillStyle = '#' + PALETTE.paper.toString(16).padStart(6, '0');
+    ctx.fillRect(0, 0, side, side);
+    ctx.drawImage(
+      src,
+      r.x,
+      r.y,
+      r.w,
+      r.h,
+      (side - w) / 2,
+      (side - h) / 2,
+      w,
+      h
+    );
+    return out.toDataURL('image/jpeg', CAPTURE.shareQuality);
+  }
+
+  /** The board's bounding box (same corners as fit()) in canvas pixels. */
+  private boardRectPx(): { x: number; y: number; w: number; h: number } {
+    const canvas = this.opts.canvas;
+    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity; // prettier-ignore
+    for (const corner of this.boardCorners()) {
+      const p = corner.project(this.camera);
+      const x = ((p.x + 1) / 2) * canvas.width;
+      const y = ((1 - p.y) / 2) * canvas.height;
+      x0 = Math.min(x0, x);
+      x1 = Math.max(x1, x);
+      y0 = Math.min(y0, y);
+      y1 = Math.max(y1, y);
+    }
+    x0 = Math.max(0, Math.floor(x0));
+    y0 = Math.max(0, Math.floor(y0));
+    x1 = Math.min(canvas.width, Math.ceil(x1));
+    y1 = Math.min(canvas.height, Math.ceil(y1));
+    return { x: x0, y: y0, w: Math.max(1, x1 - x0), h: Math.max(1, y1 - y0) };
+  }
+
+  /** World-space corners that bound the board, its slab and tall props. */
+  private boardCorners(): THREE.Vector3[] {
+    const half = (this.board?.size ?? 5) / 2 + 0.05;
+    const out: THREE.Vector3[] = [];
+    for (const x of [-half, half])
+      for (const z of [-half, half])
+        for (const y of [LEVEL.slabBottom, 0.9])
+          out.push(new THREE.Vector3(x, y, z));
+    return out;
   }
 
   private frame(now: number): void {
@@ -412,20 +468,14 @@ export class Diorama {
     this.camera.lookAt(0, 0, 0);
     this.camera.updateMatrixWorld();
 
-    const n = this.board?.size ?? 5;
-    const half = n / 2 + 0.05;
     const view = this.camera.matrixWorldInverse;
     let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity; // prettier-ignore
-    for (const x of [-half, half]) {
-      for (const z of [-half, half]) {
-        for (const y of [LEVEL.slabBottom, 0.9]) {
-          const v = new THREE.Vector3(x, y, z).applyMatrix4(view);
-          minX = Math.min(minX, v.x);
-          maxX = Math.max(maxX, v.x);
-          minY = Math.min(minY, v.y);
-          maxY = Math.max(maxY, v.y);
-        }
-      }
+    for (const corner of this.boardCorners()) {
+      const v = corner.applyMatrix4(view);
+      minX = Math.min(minX, v.x);
+      maxX = Math.max(maxX, v.x);
+      minY = Math.min(minY, v.y);
+      maxY = Math.max(maxY, v.y);
     }
     const canvas = this.opts.canvas;
     const W = canvas.clientWidth || window.innerWidth;

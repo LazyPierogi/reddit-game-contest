@@ -25,7 +25,8 @@ Open Reddit's Devvit docs (https://developers.reddit.com/docs) when touching Int
 | Client and server data shapes, action validation | `src/shared/api.ts` | `npm run test:types` |
 | 3D scene (camera, terrain, props, water, picking, capture) | `src/client/scene/` (`diorama.ts` owns the scene; `terrain.ts`, `props.ts`, `life.ts`; look values in `look.ts`) | Static build in the browser pane at 375x812; phone check in playtest |
 | Expanded game UI and input | `src/client/game.html`, `game.css`, `game.ts` | Browser pane at 375x812 and desktop; Reddit app in playtest |
-| Inline feed view | `src/client/splash.html`, `splash.css`, `splash.ts` | Browser pane at 375x512; feed scroll and load time in playtest |
+| Inline feed view | `src/client/splash.html`, `splash.css`, `splash.ts` (small entry; three.js loads by dynamic import) | Browser pane at 375x512; feed scroll and load time in playtest |
+| Inline stills (pre-rendered start boards) | `src/client/stills/puzzle-N.webp`, mapped in `src/client/stills.ts`; made by `Diorama.capture('still')` | Regenerate after any visual or puzzle change (see below); compare still and live scene at 375x512 |
 | Client networking and local fallback | `src/client/net.ts` | Browser pane (local fallback); Redis round trip in playtest |
 | Spike perf readout | `src/client/perf.ts` (`SPIKE_HUD`) | Visible line in both views; remove or hide before submission |
 | Day of a request, post creation | `src/server/core/daily.ts` | Playtest: menu items and install trigger create posts |
@@ -36,6 +37,16 @@ Open Reddit's Devvit docs (https://developers.reddit.com/docs) when touching Int
 | Third-party notices | `THIRD_PARTY_NOTICES.md`; provenance table in `docs/PROJECT_MEMORY.md` | Read-through when a dependency or asset is added |
 | Game design spec | `docs/GAME_DESIGN.md` | Read-through against decisions in `docs/PROJECT_MEMORY.md` |
 | Reference rules engine and paper puzzles | `docs/prototype/paper_kit.py` (reference only; `src/shared/engine.ts` is the owner for the game) | `python3 docs/prototype/paper_kit.py` checks every solution and trap |
+
+## Inline Stills
+
+The inline view shows `src/client/stills/puzzle-N.webp` until three.js is ready. To regenerate after a look or puzzle change:
+
+1. `npm run build`, start the `client-static` preview (`.claude/launch.json`), and run `node tools/still-sink.mjs`.
+2. Open `http://127.0.0.1:5178/game.html` at a wide viewport (about 1200x1100). With `SPIKE_HUD` on, for each puzzle in `window.PUZZLES` run `diorama.sync(startBoard(p))`, `diorama.settleWater()`, `diorama.relayout()`, wait about 1 s, then POST `{ name: 'puzzle-<id>.webp', url: diorama.capture('still') }` to `http://127.0.0.1:5179/`.
+3. Add a new puzzle id to `src/client/stills.ts`. A day whose puzzle has no still shows text first and fades the live scene in.
+
+A daily generator cannot use pre-rendered stills; it needs a still made at post creation or by the first client of the day.
 
 ## Shared Boundaries
 

@@ -49,3 +49,12 @@ export const CAMERA = {
   baseAzimuthDeg: 45,
   pad: 16,
 } as const;
+
+/** Pictures: the shared result image and the inline view's still preview. */
+export const CAPTURE = {
+  sharePx: 1080, // square side
+  shareFill: 0.94, // board bounds as a share of the square (rounded corners eat some)
+  shareQuality: 0.88,
+  stillMaxPx: 720,
+  stillQuality: 0.82,
+} as const;

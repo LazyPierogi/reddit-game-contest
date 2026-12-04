@@ -2,12 +2,14 @@
 
 import type * as THREE from 'three';
 import { dayNumber, puzzleForDay } from '../shared/daily.ts';
+import { PUZZLES } from '../shared/puzzles.ts';
 import {
   apply,
   check,
   evaluate,
   remaining,
   replay,
+  startBoard,
   targets,
   type Action,
   type GameState,
@@ -77,7 +79,9 @@ const diorama = new Diorama({
   }),
 });
 perfHud(diorama, ui.perf);
-if (SPIKE_HUD) Object.assign(window, { diorama }); // console access during the spike
+// Console access during the spike; also used to render the inline stills
+// (src/client/stills/, see docs/CODEBASE_MAP.md).
+if (SPIKE_HUD) Object.assign(window, { diorama, startBoard, PUZZLES });
 
 let puzzle: Puzzle;
 let dayKey = '';

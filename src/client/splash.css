@@ -37,6 +37,25 @@ body {
   height: 100%;
   display: block;
   pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.45s ease;
+}
+
+#scene.ready {
+  opacity: 1;
+}
+
+/* Pre-rendered board shown until the live scene is ready (see splash.ts). */
+.still {
+  position: absolute;
+  object-fit: contain;
+  pointer-events: none;
+  transition: opacity 0.45s ease;
+}
+
+.still:not([src]),
+.still.gone {
+  opacity: 0;
 }
 
 .top {

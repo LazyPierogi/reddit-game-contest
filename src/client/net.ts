@@ -3,6 +3,7 @@
 
 import { context } from '@devvit/web/client';
 import type {
+  DioramaPostData,
   InitResponse,
   Progress,
   SaveResponse,
@@ -64,6 +65,17 @@ async function call<T>(
 export const onReddit = () => Boolean(context?.postId);
 export const loggedIn = () => Boolean(context?.userId);
 
+/**
+ * Today's day without a server call: the post's pinned day, else UTC today.
+ * Same rule as the server's requestDayKey(), so the inline view can show the
+ * right puzzle before /api/init answers.
+ */
+export function localDayKey(): string {
+  const pinned = (context?.postData as Partial<DioramaPostData> | undefined)
+    ?.dayKey;
+  return isDayKey(pinned) ? pinned : dayKeyOf(new Date());
+}
+
 export async function init(): Promise<InitResponse> {
   if (onReddit()) {
     try {
@@ -75,7 +87,7 @@ export async function init(): Promise<InitResponse> {
       console.warn('init offline', error);
     }
   }
-  const dayKey = dayKeyOf(new Date());
+  const dayKey = localDayKey();
   return { type: 'init', dayKey, username: null, progress: readLocal(dayKey) };
 }
 
