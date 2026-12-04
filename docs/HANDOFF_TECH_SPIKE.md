@@ -68,4 +68,31 @@ Prove that the core of the game can run inside a Reddit post, on a real phone, a
 
 ## Findings
 
-Not started.
+Status 2026-12-04: Reddit playtest done on iPhone (Reddit app, app `clayhaven` v0.0.1, r/clayhaven_dev). Local evidence ran in a desktop browser (Apple M4 Pro). Still **pending**: Android, the scheduler run, Lighthouse.
+
+1. **Template and stack:** official `reddit/devvit-template-threejs` (Devvit Web 0.15.2, Vite, Hono server), vanilla three.js 0.187 and a plain DOM UI, no React. Reason: smallest bundle for the inline load budget; react-three-fiber adds React with no need for it at this scale.
+2. **3D on iOS, Android, desktop:** desktop and iPhone (Reddit app) render and play correctly: placing, pickaxe, rotation, Bring to life, result panel. Android: **pending**.
+3. **Performance and bundle:** first load is 158 KB gzip JS (shared chunk 154 KB: three.js, scene, Devvit client; `game.js` 3.2 KB; splash 0.6 KB; CSS 2 KB). iPhone expanded view: 60 fps (display cap), p95 frame time 19 ms, 73 to 85 draw calls, 48k to 50k triangles at DPR 2.0, first frame 538 ms after the view opened. iPhone inline view: 60 fps, p95 19 ms at DPR 1.5. Desktop: 144 to 288 fps. **Problem:** the inline diorama appears about 2.5 s after the post shows (target about 1 s). Fix before submission: show the title and a static preview image at once, and load three.js after first paint or on Play.
+4. **Input:** a tap is less than 10 px of movement and less than 700 ms; a horizontal swipe over 60 px rotates 90 degrees; rotate buttons do the same. Taps on tall props resolve to the prop's own cell (raycast on props first, ground plane second). `touch-action: none` is on the expanded game canvas only; the inline canvas has `pointer-events: none` and the page keeps `pan-y`. iPhone: feed scroll over the post works, Play opens the full-screen view, swipe and rotate buttons work, no gesture conflicts seen.
+5. **Feed presence:** the inline view renders a live, non-interactive 3D preview of the player's own saved diorama, the player's best stars, and one Play button (label "Keep building" after a result) that opens expanded mode with `requestExpandedMode`. Verified on iPhone. Load time is the open problem in item 3. Lighthouse: **pending**.
+6. **Sharing:** `capture()` renders one frame onto a paper background and returns a JPEG. The server checks the data URL, calls `media.upload`, then `submitComment` with `runAs: 'USER'` and a richtext card `Diorama #N · ⛵ · ★★☆` plus the image. Verified on iPhone: the comment appeared under u/ImpishMario (app owner) with text and image. Polish item: the image is a tall portrait crop with the diorama small in the middle; crop to the board and use a square or 4:5 frame. Limit: until App Review, `runAs: 'USER'` posts as the app account for every player except the owner. `showShareSheet` is a second option that needs no review.
+7. **Daily content and state:** `puzzleForDay(dayKey)` rotates the 3 hand-made puzzles from day 1 = 2026-11-13 (UTC); 2026-12-04 showed "Diorama #22". A daily post pins its day in `postData.dayKey`; the demo post has no day and always shows today. A scheduler task (`5 0 * * *` UTC) creates the new day's post; a moderator menu can create either post by hand. Progress is one Redis hash per day (`progress:{dayKey}`, field = user id). The client sends only actions; the server replays them and computes the score. Verified on iPhone: the install trigger created the demo post, and progress and best stars came back after reopening the post. Scheduler run: **pending** (check r/clayhaven_dev for a new post after 00:05 UTC).
+8. **Visual direction:** clay look from `MeshStandardMaterial` with vertex colors, a strict palette, ACES tone mapping, and soft shadows. The dual-grid rounding comes from one heightfield ground with a box filter over the cell grid (radius 0.34 cells): convex and concave channel corners round off with no tile art. Rounded island corners, side walls, and a contact shadow make it read as an object on a table. Live water fills outward cell by cell. Tuning note: at radius 0.34, L-shaped channels read as a pond; try 0.25 to 0.3 in the art pass.
+
+**Recommendation: GO for 3D** (decided 2026-12-04 after the iPhone playtest). The iPhone holds 60 fps with headroom; rendering, input, sharing, and persistence work in the Reddit app. Conditions: fix the inline load time (item 3) and confirm Android before the art pass.
+
+Fallbacks if the phone test fails, cheapest first:
+
+| Fallback | What changes | Cost estimate |
+| --- | --- | --- |
+| Lighter 3D | Lower DPR cap, fewer ground subdivisions, no shadow map (baked contact shadows) | About 1 day |
+| Static inline preview | Inline view shows a pre-rendered image; three.js loads only after Play | About 1 day |
+| 2.5D pre-rendered sprites | Same rules engine and server; isometric sprites for 4 rotations replace the live scene; water becomes sprite animation | About 1.5 to 2 weeks, mostly art pipeline |
+
+### Playtest steps (manual, Mario)
+
+1. `npx devvit login` (needs Mario's Reddit login in the browser).
+2. `npm run dev` runs `devvit playtest`, which uploads the app (private, no App Review) and installs it on the auto-created test subreddit `r/clayhaven_dev`. The install trigger creates the always-today demo post; the subreddit menu "Diorama: post always-today demo" adds another one.
+3. Open the post on an iPhone and on an Android phone in the Reddit app. Record: the perf line values, time until the inline view shows the diorama, whether feed scroll works over the post, and whether tap, swipe, and rotate work in expanded mode.
+4. Solve puzzle 1, press Bring to life, then Share picture. Check that the comment with the image appears.
+5. Reopen the post. Check that progress and best stars came back from Redis.

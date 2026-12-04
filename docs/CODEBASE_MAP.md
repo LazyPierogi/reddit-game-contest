@@ -2,7 +2,14 @@
 
 ## Quick Route
 
-No game code yet. The technical spike brief is in [HANDOFF_TECH_SPIKE.md](HANDOFF_TECH_SPIKE.md). After scaffolding with the Devvit Web template, record here: the client (game UI), the server (Devvit endpoints, Redis state), the post-creation entry, and `devvit.json`.
+Devvit Web app from the three.js template. Three code roots, built by `vite build` with `@devvit/start/vite`:
+
+- `src/shared/`: pure TypeScript used by client and server (rules engine, puzzles, day model, API types). No DOM, no Devvit imports.
+- `src/client/`: two web views. `splash.*` is the inline feed view; `game.*` is the expanded game. `scene/` owns all three.js code.
+- `src/server/`: Hono app on Devvit (`/api/*` for the client, `/internal/*` for menu, triggers, scheduler).
+- `devvit.json`: entrypoints, permissions, menu, triggers, scheduler.
+
+Commands need Node 24 on PATH (see [PROJECT_MEMORY.md](PROJECT_MEMORY.md)). `npm run test:unit`, `npm run test:types`, `npm run lint`, `npm run build`. `npm run dev` starts the Reddit playtest.
 
 ## Escalation Only
 
@@ -12,17 +19,29 @@ Open Reddit's Devvit docs (https://developers.reddit.com/docs) when touching Int
 
 | Surface | Owner | Proof |
 | --- | --- | --- |
-| Game client | TBD | TBD |
-| Daily content generation and schedule | TBD | TBD |
-| Persistence (streaks, scores) | TBD | TBD |
-| Reddit integration (posts, comments, flair, Journeys) | TBD | TBD |
+| Rules engine (placement, pickaxe, water, routes, goals, scoring) | `src/shared/engine.ts` | `npm run test:unit` (fixtures from the paper kit's solutions and traps) |
+| Puzzle data | `src/shared/puzzles.ts` | `npm run test:unit`; each puzzle has a solvable fixture and a trap |
+| Day model (day number, puzzle for a date) | `src/shared/daily.ts` | `npm run test:unit` |
+| Client and server data shapes, action validation | `src/shared/api.ts` | `npm run test:types` |
+| 3D scene (camera, terrain, props, water, picking, capture) | `src/client/scene/` (`diorama.ts` owns the scene; `terrain.ts`, `props.ts`, `life.ts`; look values in `look.ts`) | Static build in the browser pane at 375x812; phone check in playtest |
+| Expanded game UI and input | `src/client/game.html`, `game.css`, `game.ts` | Browser pane at 375x812 and desktop; Reddit app in playtest |
+| Inline feed view | `src/client/splash.html`, `splash.css`, `splash.ts` | Browser pane at 375x512; feed scroll and load time in playtest |
+| Client networking and local fallback | `src/client/net.ts` | Browser pane (local fallback); Redis round trip in playtest |
+| Spike perf readout | `src/client/perf.ts` (`SPIKE_HUD`) | Visible line in both views; remove or hide before submission |
+| Day of a request, post creation | `src/server/core/daily.ts` | Playtest: menu items and install trigger create posts |
+| Progress persistence and server scoring | `src/server/core/progress.ts` (Redis hash `progress:{dayKey}`) | Playtest: reopen the post, progress returns |
+| HTTP API (`/api/init`, `/api/save`, `/api/share`) | `src/server/routes/api.ts` | `npm run test:types`; playtest |
+| Menu, install trigger, daily scheduler | `src/server/routes/menu.ts`, `triggers.ts`, `scheduler.ts`; declared in `devvit.json` | Playtest; scheduler run at 00:05 UTC |
 | `README.md` (contest requirement) | `README.md` at root | Manual read-through |
+| Third-party notices | `THIRD_PARTY_NOTICES.md`; provenance table in `docs/PROJECT_MEMORY.md` | Read-through when a dependency or asset is added |
 | Game design spec | `docs/GAME_DESIGN.md` | Read-through against decisions in `docs/PROJECT_MEMORY.md` |
-| Reference rules engine and paper puzzles (until the TypeScript port) | `docs/prototype/paper_kit.py` | `python3 docs/prototype/paper_kit.py` checks every solution and trap |
+| Reference rules engine and paper puzzles | `docs/prototype/paper_kit.py` (reference only; `src/shared/engine.ts` is the owner for the game) | `python3 docs/prototype/paper_kit.py` checks every solution and trap |
 
 ## Shared Boundaries
 
-- Client and server share the daily-content data shape. Define it once, in one place, when the stack is chosen.
+- Client and server share one rules engine and one set of data shapes in `src/shared/`. The server never trusts a client score: it replays the action list.
+- A rule change goes into `src/shared/engine.ts` first, with a test. Keep `docs/prototype/paper_kit.py` only as the paper reference; do not maintain two engines.
+- Visual tuning values (palette, levels, motion, camera) live in `src/client/scene/look.ts`.
 
 ## Verification Routes
 

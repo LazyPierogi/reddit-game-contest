@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, width=device-width, height=device-height, user-scalable=0"
+    />
+    <title>Diorama</title>
+    <link rel="stylesheet" href="splash.css" />
+  </head>
+  <body>
+    <canvas id="scene" aria-hidden="true"></canvas>
+    <header id="top" class="top">
+      <p class="kicker" id="kicker">Diorama</p>
+      <h1 class="title" id="title">Today’s diorama</h1>
+      <p class="scene-line" id="scene-line"></p>
+    </header>
+    <footer id="bottom" class="bottom">
+      <p class="best" id="best"></p>
+      <button type="button" id="play" class="play">Play today’s diorama</button>
+      <p id="perf" class="perf"></p>
+    </footer>
+    <script type="module" src="splash.ts"></script>
+  </body>
+</html>

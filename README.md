@@ -23,4 +23,14 @@ TBD: what is new each day, how results and streaks work.
 
 ## Development
 
-TBD after scaffolding.
+Devvit Web app (three.js client, Hono server, Redis). Requires Node 24.
+
+```bash
+npm install
+npm run test:unit    # rules engine tests
+npm run test:types   # TypeScript
+npm run build        # client and server into dist/
+npm run dev          # Reddit playtest (needs `npx devvit login`)
+```
+
+Code map: [docs/CODEBASE_MAP.md](docs/CODEBASE_MAP.md). Third-party notices: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

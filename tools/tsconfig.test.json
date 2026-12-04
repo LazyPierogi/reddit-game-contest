@@ -1,0 +1,20 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "outDir": "../dist/types/test",
+    "tsBuildInfoFile": "../dist/types/test/tsconfig.tsbuildinfo",
+    "types": [
+      "node"
+    ],
+    "erasableSyntaxOnly": true,
+    "rootDir": "../src/shared"
+  },
+  "include": [
+    "../src/shared/**/*.test.ts"
+  ],
+  "references": [
+    {
+      "path": "./tsconfig.shared.json"
+    }
+  ]
+}

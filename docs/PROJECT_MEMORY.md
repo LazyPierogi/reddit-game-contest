@@ -5,7 +5,9 @@
 - Project: entry for Reddit's Daily Games Hackathon 2026, a Devvit Web daily game. Contest page: https://redditgameofday2026.devpost.com
 - Dates: build 2026-11-11 to 2026-12-08 18:00 PT (submission close). Judging 2026-12-09 to 2026-12-16.
 - Prizes: Best Daily Game $15,000; Best Ported Daily Game $6,000 (not entered: no owned IP); 10 Honorable Mentions $1,000; Devvit Helper $500 x6; Feedback $200 x5 (optional developer survey).
-- Status 2026-11-13: concept chosen (Diorama Puzzle). Design spec in [GAME_DESIGN.md](GAME_DESIGN.md). Paper kit built and machine-checked, not yet played. No game code yet. Next phase: technical spike, see [HANDOFF_TECH_SPIKE.md](HANDOFF_TECH_SPIKE.md).
+- Status 2026-11-13: concept chosen (Diorama Puzzle). Design spec in [GAME_DESIGN.md](GAME_DESIGN.md). Paper kit built and machine-checked, not yet played. Status 2026-12-04: technical spike done; 3D is GO after the iPhone playtest on Reddit (findings in [HANDOFF_TECH_SPIKE.md](HANDOFF_TECH_SPIKE.md#findings)). Mario's verdict on the spike build: technically solid, gameplay not fun yet. Next phase: gameplay work in a fresh session.
+- Toolchain: Node 24 is required (`.nvmrc` says 24.18.0; local Homebrew Node 24.5.0 at `/opt/homebrew/opt/node@24/bin` works with Devvit CLI 0.15.2). The default `node` on PATH is v22, so prefix commands with `PATH=/opt/homebrew/opt/node@24/bin:$PATH`.
+- 2026-12-04: Devvit app registered as `clayhaven` (owner u/ImpishMario), uploaded v0.0.1 (private, no App Review). Playtest subreddit: https://www.reddit.com/r/clayhaven_dev. App page: https://developers.reddit.com/apps/clayhaven. The game title is still open; the app name is fixed once registered.
 
 ## Durable Decisions
 
@@ -36,8 +38,20 @@
 - 2026-11-13: Grid: square logic, organic shapes through dual-grid rendering with rounded meshes (not an irregular Townscaper-style grid).
 - 2026-11-13: Story: one-sentence daily micro-scene with a small recurring cast (Bram the fisherman, Mira the miller).
 - 2026-11-13: Art direction (first bet): clay look, strict limited palette, lighting by time of day. Polish is mandatory; without it the game reads as AI slop. Avoid pixel art, kawaii, blocky low poly. Fallbacks: paper, yarn. Palette references: Townscaper, Neon White.
-- 2026-11-13: Tech direction (preliminary, to prove in the spike): three.js or react-three-fiber on Devvit Web, fixed isometric camera with 90 degree rotation.
+- 2026-11-13: Stack (spike decision): official Devvit Web three.js template, vanilla three.js and a plain DOM UI (no React), Hono server, Redis. Reason: smallest bundle for the inline load budget. Orthographic isometric camera with 90 degree rotation. 3D direction: GO (2026-12-04, iPhone playtest).
+- 2026-11-13: Dual-grid look comes from one box-filtered heightfield ground, not from tile art. The rules stay on a square grid.
+- 2026-11-13: Trust model: the client sends only its action list; the server replays it with the shared engine and computes the score. One rules engine in `src/shared/` serves client and server.
+- 2026-11-13: Day model: day 1 is 2026-11-13 (UTC). A daily post pins its day in `postData`; a demo post with no day always shows today, so judges always play the live day. A scheduler task creates each day's post.
+- 2026-11-13: The `launch` script (`devvit publish`, App Review) was removed from `package.json` so the app cannot be submitted for review by accident.
 - 2026-11-13: Sequencing: technical spike first; paper and in-game playtests come after the spike, then gameplay polish for fun.
+
+## Third-Party Provenance
+
+| Asset | Source | License | Where |
+| --- | --- | --- | --- |
+| Project scaffold (build config, tsconfig, eslint, server bootstrap) | `reddit/devvit-template-threejs`, Copyright (c) 2025 Reddit Inc. | BSD-3-Clause; keep its notice in `THIRD_PARTY_NOTICES.md` | Root config files, `tools/` |
+| three.js and its `RoundedBoxGeometry` addon | npm `three` 0.187.0 | MIT | Bundled in the client |
+| Fonts, textures, audio | None yet; the client uses system fonts and procedural geometry | n/a | n/a |
 
 ## Open Questions
 

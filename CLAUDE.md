@@ -17,7 +17,7 @@ Deadline: Tuesday 2026-12-08, 18:00 Pacific Time. Judging runs 2026-12-09 to 202
 
 ## Architecture And Ownership
 
-Concept chosen: Diorama Puzzle (see `docs/GAME_DESIGN.md`). Framework and Devvit template are open; see `docs/PROJECT_MEMORY.md`. Once chosen, record the owning modules in `docs/CODEBASE_MAP.md`.
+Concept: Diorama Puzzle (see `docs/GAME_DESIGN.md`). Stack: Devvit Web three.js template, vanilla three.js with a DOM UI, Hono server, Redis (decision in `docs/PROJECT_MEMORY.md`). One rules engine in `src/shared/` serves client and server; the server scores by replaying actions. Owners per surface are in `docs/CODEBASE_MAP.md`. Never run `devvit publish` (App Review) before the contest ends.
 
 ## Source Boundaries
 

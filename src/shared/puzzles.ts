@@ -1,0 +1,111 @@
+// The three hand-made spike puzzles. Source of truth for their design:
+// docs/prototype/paper_kit.py. Solutions live in the tests, not in the client bundle.
+
+import type { Puzzle } from './engine.ts';
+
+export const PUZZLES: readonly Puzzle[] = [
+  {
+    id: 1,
+    title: 'Bram and the storm',
+    difficulty: 'Easy',
+    scene:
+      'Bram the fisherman must sail home before the storm, then fetch bread from the bakery.',
+    size: 5,
+    anchors: [
+      { kind: 'spring', cell: 'B1' },
+      { kind: 'jetty', cell: 'D5' },
+      { kind: 'home', cell: 'A3', who: 'Bram' },
+      { kind: 'bakery', cell: 'E3' },
+    ],
+    start: [],
+    set: { water: 6, bridge: 1, block: 1, house: 2, mill: 1, pickaxe: 1 },
+    main: { type: 'boat', text: 'The boat reaches the jetty' },
+    stars: [
+      {
+        type: 'walk',
+        from: 'A3',
+        to: 'E3',
+        text: 'Bram walks from his house to the bakery',
+      },
+      {
+        type: 'houses',
+        home: 'A3',
+        n: 3,
+        text: "Three houses stand together, Bram's included",
+      },
+      { type: 'mill', text: 'A mill turns' },
+    ],
+  },
+  {
+    id: 2,
+    title: "Mira's mill runs dry",
+    difficulty: 'Medium',
+    scene:
+      'The old town wall cut off Mira’s mill from the spring. Bring the water back.',
+    size: 5,
+    anchors: [
+      { kind: 'spring', cell: 'A3' },
+      { kind: 'millA', cell: 'E2', who: 'Mira' },
+      { kind: 'home', cell: 'A5', who: 'Mira' },
+    ],
+    start: [
+      { kind: 'wall', cell: 'C1' },
+      { kind: 'wall', cell: 'C2' },
+      { kind: 'wall', cell: 'C3' },
+      { kind: 'wall', cell: 'C4' },
+      { kind: 'wall', cell: 'C5' },
+    ],
+    set: { water: 4, block: 1, house: 2, tree: 3, pickaxe: 2 },
+    main: { type: 'mill', text: "Mira's mill turns" },
+    stars: [
+      {
+        type: 'walk',
+        from: 'A5',
+        to: 'E2',
+        text: 'Mira walks from her house to her mill',
+      },
+      { type: 'forest', n: 3, text: 'A forest of 3 trees grows' },
+      { type: 'riverside', n: 2, text: 'Two houses stand on the riverbank' },
+    ],
+  },
+  {
+    id: 3,
+    title: 'Lantern night',
+    difficulty: 'Hard',
+    scene:
+      'Tonight is the lantern festival. Mira must reach the bakery, and the river boat brings the lanterns.',
+    size: 6,
+    anchors: [
+      { kind: 'spring', cell: 'A1' },
+      { kind: 'jetty', cell: 'F6' },
+      { kind: 'home', cell: 'A6', who: 'Mira' },
+      { kind: 'bakery', cell: 'F1' },
+    ],
+    start: [
+      { kind: 'wall', cell: 'D1' },
+      { kind: 'wall', cell: 'D2' },
+      { kind: 'wall', cell: 'D3' },
+    ],
+    set: { water: 9, block: 1, house: 3, mill: 1, pickaxe: 2 },
+    main: { type: 'boat', text: 'The lantern boat reaches the jetty' },
+    stars: [
+      {
+        type: 'walk',
+        from: 'A6',
+        to: 'F1',
+        text: 'Mira walks from her house to the bakery',
+      },
+      {
+        type: 'houses',
+        home: 'A6',
+        n: 4,
+        text: "Four houses stand together, Mira's included",
+      },
+      { type: 'mill', text: 'A mill turns' },
+    ],
+  },
+];
+
+export function puzzleById(id: number): Puzzle | undefined {
+  return PUZZLES.find((p) => p.id === id);
+}

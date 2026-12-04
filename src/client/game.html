@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, width=device-width, height=device-height, user-scalable=0, viewport-fit=cover"
+    />
+    <title>Diorama</title>
+    <link rel="stylesheet" href="game.css" />
+  </head>
+  <body>
+    <canvas id="scene" aria-label="Diorama board"></canvas>
+    <header id="top" class="top">
+      <p class="kicker" id="kicker">Diorama</p>
+      <h1 class="title" id="title">Loading today’s diorama…</h1>
+      <p class="scene-line" id="scene-line"></p>
+      <ul class="goals" id="goals" aria-label="Goals"></ul>
+    </header>
+    <div id="bubbles" class="bubbles" aria-hidden="true"></div>
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
+    <footer id="bottom" class="bottom">
+      <div id="result" class="result" hidden>
+        <p id="result-text"></p>
+        <button type="button" id="share" class="btn ghost">
+          Share picture
+        </button>
+      </div>
+      <div
+        id="tray"
+        class="tray"
+        role="toolbar"
+        aria-label="Today’s pieces"
+      ></div>
+      <div class="actions">
+        <button type="button" id="undo" class="btn icon" aria-label="Undo">
+          ↶
+        </button>
+        <button
+          type="button"
+          id="rotate-left"
+          class="btn icon"
+          aria-label="Rotate left"
+        >
+          ⟲
+        </button>
+        <button
+          type="button"
+          id="rotate-right"
+          class="btn icon"
+          aria-label="Rotate right"
+        >
+          ⟳
+        </button>
+        <button type="button" id="restart" class="btn ghost small">
+          Restart
+        </button>
+        <button type="button" id="life" class="btn primary">
+          Bring to life
+        </button>
+      </div>
+      <p id="perf" class="perf"></p>
+    </footer>
+    <script type="module" src="game.ts"></script>
+  </body>
+</html>
