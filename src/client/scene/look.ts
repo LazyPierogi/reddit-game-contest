@@ -44,6 +44,11 @@ export const MOTION = {
   walkCellsPerSecond: 1.9,
 } as const;
 
+/** Cast size. Walkers carry the story, so they must read on a phone. */
+export const ACTOR = {
+  walkerScale: 1.35,
+} as const;
+
 export const CAMERA = {
   elevationDeg: 33,
   baseAzimuthDeg: 45,

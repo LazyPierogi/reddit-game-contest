@@ -20,14 +20,16 @@ Open Reddit's Devvit docs (https://developers.reddit.com/docs) when touching Int
 | Surface | Owner | Proof |
 | --- | --- | --- |
 | Rules engine (placement, pickaxe, water, routes, goals, scoring) | `src/shared/engine.ts` | `npm run test:unit` (fixtures from the paper kit's solutions and traps) |
-| Puzzle data | `src/shared/puzzles.ts` | `npm run test:unit`; each puzzle has a solvable fixture and a trap |
-| Day model (day number, puzzle for a date) | `src/shared/daily.ts` | `npm run test:unit` |
+| Puzzle data (8 daily puzzles, "Trick of the Day") | `src/shared/puzzles.ts` | `npm run test:unit` (`puzzles.test.ts`: solver finds 3 stars, the daily set is exact, the trap scores 2 stars) |
+| Puzzle checker (exhaustive search for main + 3 stars; tests and design only, never bundled) | `src/shared/solver.ts` | `npm run test:unit` |
+| Paper-kit puzzles (retired from the rotation; engine rule fixtures) | `src/shared/paper-puzzles.ts` | `npm run test:unit` (`engine.test.ts`, agrees with `paper_kit.py`) |
+| Day model (day number, puzzle for a date; `ROTATION_START` = 2026-12-09 shows puzzle 1) | `src/shared/daily.ts` | `npm run test:unit` |
 | Client and server data shapes, action validation | `src/shared/api.ts` | `npm run test:types` |
 | 3D scene (camera, terrain, props, water, picking, capture) | `src/client/scene/` (`diorama.ts` owns the scene; `terrain.ts`, `props.ts`, `life.ts`; look values in `look.ts`) | Static build in the browser pane at 375x812; phone check in playtest |
-| Expanded game UI and input | `src/client/game.html`, `game.css`, `game.ts` | Browser pane at 375x812 and desktop; Reddit app in playtest |
+| Expanded game UI and input (name tags, goal chips, first-run coach, daily hint, floating result) | `src/client/game.html`, `game.css`, `game.ts` | Browser pane at 375x812 and desktop; Reddit app in playtest |
 | Inline feed view | `src/client/splash.html`, `splash.css`, `splash.ts` (small entry; three.js loads by dynamic import) | Browser pane at 375x512; feed scroll and load time in playtest |
 | Inline stills (pre-rendered start boards) | `src/client/stills/puzzle-N.webp`, mapped in `src/client/stills.ts`; made by `Diorama.capture('still')` | Regenerate after any visual or puzzle change (see below); compare still and live scene at 375x512 |
-| Client networking and local fallback | `src/client/net.ts` | Browser pane (local fallback); Redis round trip in playtest |
+| Client networking and local fallback (local preview only: `?day=YYYY-MM-DD` picks the day) | `src/client/net.ts` | Browser pane (local fallback); Redis round trip in playtest |
 | Spike perf readout | `src/client/perf.ts` (`SPIKE_HUD`) | Visible line in both views; remove or hide before submission |
 | Day of a request, post creation | `src/server/core/daily.ts` | Playtest: menu items and install trigger create posts |
 | Progress persistence and server scoring | `src/server/core/progress.ts` (Redis hash `progress:{dayKey}`) | Playtest: reopen the post, progress returns |
@@ -43,7 +45,7 @@ Open Reddit's Devvit docs (https://developers.reddit.com/docs) when touching Int
 The inline view shows `src/client/stills/puzzle-N.webp` until three.js is ready. To regenerate after a look or puzzle change:
 
 1. `npm run build`, start the `client-static` preview (`.claude/launch.json`), and run `node tools/still-sink.mjs`.
-2. Open `http://127.0.0.1:5178/game.html` at a wide viewport (about 1200x1100). With `SPIKE_HUD` on, for each puzzle in `window.PUZZLES` run `diorama.sync(startBoard(p))`, `diorama.settleWater()`, `diorama.relayout()`, wait about 1 s, then POST `{ name: 'puzzle-<id>.webp', url: diorama.capture('still') }` to `http://127.0.0.1:5179/`.
+2. Open `http://127.0.0.1:5178/game.html` at a wide viewport (about 1200x1100). With `SPIKE_HUD` on, for each puzzle in `window.PUZZLES` run `diorama.sync(startBoard(p))`, `diorama.settleWater()`, `diorama.actors.clear()` (no waiting cast in the still), `diorama.relayout()`, wait about 1 s, then POST `{ name: 'puzzle-<id>.webp', url: diorama.capture('still') }` to `http://127.0.0.1:5179/`.
 3. Add a new puzzle id to `src/client/stills.ts`. A day whose puzzle has no still shows text first and fades the live scene in.
 
 A daily generator cannot use pre-rendered stills; it needs a still made at post creation or by the first client of the day.

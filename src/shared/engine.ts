@@ -37,10 +37,12 @@ export type Puzzle = {
   scene: string;
   size: number;
   anchors: readonly { kind: AnchorKind; cell: string; who?: string }[];
-  start: readonly { kind: 'wall' | 'block'; cell: string }[];
+  start: readonly { kind: 'wall' | 'block' | 'tree'; cell: string }[];
   set: Readonly<Partial<Record<Tool, number>>>;
   main: Goal;
   stars: readonly [Goal, Goal, Goal];
+  /** Shown after two runs below three stars: what is possible, never where. */
+  hint?: { tool: Tool; text: string };
 };
 
 export type Action =

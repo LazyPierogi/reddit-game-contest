@@ -1,11 +1,15 @@
 // Daily content: which puzzle belongs to which UTC day.
-// Spike rule: rotate the hand-made puzzles. The generator replaces this later.
+// The hand-made puzzles rotate so that puzzle #1 shows on the first judging
+// day and each judging day shows a different puzzle.
 
 import type { Puzzle } from './engine.ts';
 import { PUZZLES } from './puzzles.ts';
 
 /** Diorama #1 is this UTC day. */
 export const FIRST_DAY = '2026-11-13';
+
+/** First judging day (2026-12-09 to 2026-12-16): it shows PUZZLES[0]. */
+export const ROTATION_START = '2026-12-09';
 
 const DAY_MS = 86_400_000;
 const DAY_KEY = /^\d{4}-\d{2}-\d{2}$/;
@@ -28,8 +32,8 @@ export function dayNumber(dayKey: string): number {
 }
 
 export function puzzleForDay(dayKey: string): Puzzle {
-  const n = dayNumber(dayKey);
-  const index = (((n - 1) % PUZZLES.length) + PUZZLES.length) % PUZZLES.length;
+  const n = dayNumber(dayKey) - dayNumber(ROTATION_START);
+  const index = ((n % PUZZLES.length) + PUZZLES.length) % PUZZLES.length;
   const puzzle = PUZZLES[index];
   if (!puzzle) throw new Error('No puzzles defined');
   return puzzle;

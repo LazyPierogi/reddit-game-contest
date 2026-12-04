@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import type { StructKind } from '../../shared/engine.ts';
-import { LEVEL, PALETTE } from './look.ts';
+import { ACTOR, LEVEL, PALETTE } from './look.ts';
 
 export type PropSpec = {
   kind: StructKind;
@@ -361,7 +361,7 @@ export function buildBoat(): THREE.Group {
 }
 
 export function buildWalker(color: number): THREE.Group {
-  return group(
+  const g = group(
     part(
       geo('body', () => new THREE.CapsuleGeometry(0.07, 0.11, 4, 10)),
       color,
@@ -371,4 +371,6 @@ export function buildWalker(color: number): THREE.Group {
     ),
     part(blob(0.065), PALETTE.cream, 0, 0.31, 0)
   );
+  g.scale.setScalar(ACTOR.walkerScale); // readable on a phone next to houses
+  return g;
 }

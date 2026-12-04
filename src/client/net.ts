@@ -73,7 +73,13 @@ export const loggedIn = () => Boolean(context?.userId);
 export function localDayKey(): string {
   const pinned = (context?.postData as Partial<DioramaPostData> | undefined)
     ?.dayKey;
-  return isDayKey(pinned) ? pinned : dayKeyOf(new Date());
+  if (isDayKey(pinned)) return pinned;
+  // Local preview only: ?day=2026-12-09 picks a day to test its puzzle.
+  if (!onReddit()) {
+    const asked = new URLSearchParams(window.location.search).get('day');
+    if (isDayKey(asked)) return asked;
+  }
+  return dayKeyOf(new Date());
 }
 
 export async function init(): Promise<InitResponse> {

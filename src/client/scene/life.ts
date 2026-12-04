@@ -5,7 +5,9 @@ import * as THREE from 'three';
 import {
   boatRoute,
   findStruct,
+  neighbors,
   parseCell,
+  walkable,
   walkRoute,
   type Board,
   type Goal,
@@ -16,6 +18,60 @@ import { LEVEL, MOTION } from './look.ts';
 import { buildBoat, buildWalker, whoColor } from './props.ts';
 
 export type Say = (at: THREE.Vector3, text: string) => void;
+
+/** The boat waits in the spring pool until Bring to life. */
+const SPRING_BOAT_Y = 0.07;
+
+/** Yaw that makes an actor at `a` face `b` (same convention as travel()). */
+function faceYaw(a: THREE.Vector3, b: THREE.Vector3): number {
+  return Math.atan2(b.x - a.x, b.z - a.z) - Math.PI / 2;
+}
+
+/**
+ * Before Bring to life, the cast waits where its run starts: the boat in the
+ * spring pool, each walker at their door facing the first step of the route.
+ */
+export function placeIdle(d: Diorama, p: Puzzle, board: Board): void {
+  d.actors.clear();
+  const goals = [p.main, ...p.stars];
+  if (goals.some((g) => g.type === 'boat')) {
+    const route = boatRoute(board);
+    const spring = route.path[0];
+    if (spring !== undefined) {
+      const boat = buildBoat();
+      boat.position.copy(d.cellPosition(spring, SPRING_BOAT_Y));
+      const next = route.path[1];
+      const jetty = findStruct(board, new Set(['jetty']))[0];
+      const toward = next ?? jetty;
+      if (toward !== undefined)
+        boat.rotation.y = faceYaw(boat.position, d.cellPosition(toward));
+      d.actors.add(boat);
+    }
+  }
+  for (const g of goals) {
+    if (g.type !== 'walk') continue;
+    const from = parseCell(g.from, board.size);
+    const to = parseCell(g.to, board.size);
+    // Wait on the open side that faces the camera, so the player sees them.
+    const open = neighbors(board.size, from).filter((n) => {
+      const c = board.cells[n];
+      return c !== undefined && walkable(c);
+    });
+    const front = (i: number) => d.toScreen(d.cellPosition(i)).y;
+    const step =
+      open.sort((a, b) => front(b) - front(a))[0] ??
+      walkRoute(board, from, to).path[1] ??
+      to;
+    const walker = buildWalker(whoColor(board.cells[from]?.who ?? null));
+    const home = d.cellPosition(from, d.standY(from));
+    // Same spot walk() starts from: 0.38 cells out of the door.
+    const out = d.cellPosition(step, home.y).sub(home).normalize();
+    const door = home.clone().addScaledVector(out, 0.38);
+    walker.position.copy(door);
+    walker.rotation.y = faceYaw(home, door);
+    d.actors.add(walker);
+  }
+}
 
 async function travel(
   d: Diorama,
@@ -60,7 +116,9 @@ export async function sailBoat(
   const route = boatRoute(board);
   if (route.path.length === 0) return false;
   const boat = buildBoat();
-  const points = route.path.map((i) => d.cellPosition(i, LEVEL.water));
+  const points = route.path.map((i, k) =>
+    d.cellPosition(i, k === 0 ? SPRING_BOAT_Y : LEVEL.water)
+  );
   const jetty = findStruct(board, new Set(['jetty']))[0];
   if (route.ok && jetty !== undefined) {
     const last = points[points.length - 1]!;
@@ -97,9 +155,8 @@ export async function walk(
     }
     return p;
   });
-  walker.position.copy(points[0]!);
+  walker.position.copy(points[0]!); // where placeIdle() left them waiting
   d.actors.add(walker);
-  await d.animate(260, (t) => walker.scale.setScalar(t));
   if (points.length > 1)
     await travel(d, walker, points, MOTION.walkCellsPerSecond, 0.05);
   if (!route.ok) {

@@ -17,14 +17,18 @@
       <p class="scene-line" id="scene-line"></p>
       <ul class="goals" id="goals" aria-label="Goals"></ul>
     </header>
+    <div id="labels" class="labels" aria-hidden="true"></div>
     <div id="bubbles" class="bubbles" aria-hidden="true"></div>
     <div id="toast" class="toast" role="status" aria-live="polite"></div>
     <footer id="bottom" class="bottom">
-      <div id="result" class="result" hidden>
-        <p id="result-text"></p>
-        <button type="button" id="share" class="btn ghost">
-          Share picture
-        </button>
+      <div class="float">
+        <p id="coach" class="coach" role="status" hidden></p>
+        <div id="result" class="result" hidden>
+          <p id="result-text"></p>
+          <button type="button" id="share" class="btn ghost">
+            Share picture
+          </button>
+        </div>
       </div>
       <div
         id="tray"

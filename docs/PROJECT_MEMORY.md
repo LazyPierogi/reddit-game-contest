@@ -5,7 +5,7 @@
 - Project: entry for Reddit's Daily Games Hackathon 2026, a Devvit Web daily game. Contest page: https://redditgameofday2026.devpost.com
 - Dates: build 2026-11-11 to 2026-12-08 18:00 PT (submission close). Judging 2026-12-09 to 2026-12-16.
 - Prizes: Best Daily Game $15,000; Best Ported Daily Game $6,000 (not entered: no owned IP); 10 Honorable Mentions $1,000; Devvit Helper $500 x6; Feedback $200 x5 (optional developer survey).
-- Status 2026-11-13: concept chosen (Diorama Puzzle). Design spec in [GAME_DESIGN.md](GAME_DESIGN.md). Paper kit built and machine-checked, not yet played. Status 2026-12-04: technical spike done; 3D is GO after the iPhone playtest on Reddit (findings in [HANDOFF_TECH_SPIKE.md](HANDOFF_TECH_SPIKE.md#findings)). Mario's verdict on the spike build: technically solid, gameplay not fun yet. Next phase: gameplay work in a fresh session.
+- Status 2026-11-13: concept chosen (Diorama Puzzle). Design spec in [GAME_DESIGN.md](GAME_DESIGN.md). Paper kit built and machine-checked, not yet played. Status 2026-12-04: technical spike done; 3D is GO after the iPhone playtest on Reddit (findings in [HANDOFF_TECH_SPIKE.md](HANDOFF_TECH_SPIKE.md#findings)). Mario's verdict on the spike build: technically solid, gameplay not fun yet. Gameplay design pass done 2026-12-04: direction **Trick of the Day** chosen (see Durable Decisions and [GAME_DESIGN.md](GAME_DESIGN.md#gameplay-direction-trick-of-the-day)). Implemented 2026-12-04 (not committed yet): solver-checked 8 puzzles for the judging week, first-run package, daily hint. Checked in the browser pane only; next is a phone playtest on Reddit.
 - Toolchain: Node 24 is required (`.nvmrc` says 24.18.0; local Homebrew Node 24.5.0 at `/opt/homebrew/opt/node@24/bin` works with Devvit CLI 0.15.2). The default `node` on PATH is v22, so prefix commands with `PATH=/opt/homebrew/opt/node@24/bin:$PATH`.
 - 2026-12-04: Devvit app registered as `clayhaven` (owner u/ImpishMario), uploaded v0.0.1 (private, no App Review). Playtest subreddit: https://www.reddit.com/r/clayhaven_dev. App page: https://developers.reddit.com/apps/clayhaven. The game title is still open; the app name is fixed once registered.
 
@@ -44,6 +44,7 @@
 - 2026-11-13: Day model: day 1 is 2026-11-13 (UTC). A daily post pins its day in `postData`; a demo post with no day always shows today, so judges always play the live day. A scheduler task creates each day's post.
 - 2026-11-13: The `launch` script (`devvit publish`, App Review) was removed from `package.json` so the app cannot be submitted for review by accident.
 - 2026-11-13: Sequencing: technical spike first; paper and in-game playtests come after the spike, then gameplay polish for fun.
+- 2026-12-04: Gameplay direction **Trick of the Day** (Mario). The missing experience is the "aha!" moment. Scope: puzzles and the first minutes only; the rules engine does not change. Each puzzle has exact tile counts and one trick from the existing rules (underpass, gate, water arch, one crossing); the obvious plan scores 2 stars, the trick earns the third. A checker in the tests proves each puzzle. 8 hand-made puzzles cover the judging days 2026-12-09 to 2026-12-16, one different puzzle per day, gentle start. First-run package: boat visible at the spring, named characters at their doors, bakery sign, goal chip highlights its cells, result panel never moves the board. Rejected: "tight board" packing puzzles alone (smaller aha, sudoku risk) and readability fixes alone (no aha, repeats stay). Rules and diagnosis: [GAME_DESIGN.md](GAME_DESIGN.md#gameplay-direction-trick-of-the-day).
 
 ## Third-Party Provenance
 
@@ -56,7 +57,7 @@
 ## Open Questions
 
 - Spike questions (feasibility, sharing, performance, daily content): see [HANDOFF_TECH_SPIKE.md](HANDOFF_TECH_SPIKE.md).
-- Playtest the 3 paper puzzles and record findings in [GAME_DESIGN.md](GAME_DESIGN.md). Suspicions: puzzle 1 too easy, puzzle 3 too long.
+- Playtest the Trick of the Day puzzles on a phone in Reddit (replaces the paper playtest). Watch: does each trick feel fair, and is puzzle 5 (2 layouts) too narrow?
 - Game title (working title "Diorama").
 - Subreddit name for the demo post.
 - Reddit-native hooks to use: Devvit Journeys, flair, comments, streaks, snoovatars.

@@ -16,13 +16,15 @@ import {
   type PlaceKind,
   type Puzzle,
 } from './engine.ts';
-import { PUZZLES, puzzleById } from './puzzles.ts';
+import { PAPER_PUZZLES, paperPuzzle } from './paper-puzzles.ts';
+import { PUZZLES } from './puzzles.ts';
 import {
   dayKeyOf,
   dayNumber,
   FIRST_DAY,
   isDayKey,
   puzzleForDay,
+  ROTATION_START,
 } from './daily.ts';
 
 // Solutions and traps from docs/prototype/paper_kit.py, with the results the
@@ -139,7 +141,7 @@ const FIXTURES: Fixture[] = [
 ];
 
 function puzzle(id: number): Puzzle {
-  const p = puzzleById(id);
+  const p = paperPuzzle(id);
   assert.ok(p, `puzzle ${id} exists`);
   return p;
 }
@@ -169,7 +171,7 @@ describe('paper puzzles agree with the Python reference', () => {
   }
 
   it('every puzzle has a three-star solution and a trap', () => {
-    for (const p of PUZZLES) {
+    for (const p of PAPER_PUZZLES) {
       const own = FIXTURES.filter((f) => f.puzzle === p.id);
       assert.ok(
         own.some((f) => f.expect.main && f.expect.stars.every(Boolean)),
@@ -340,6 +342,17 @@ describe('daily rotation', () => {
       puzzleForDay('2026-11-01'),
       'days before launch still map to a puzzle'
     );
+  });
+
+  it('shows a different puzzle on each judging day, in order', () => {
+    const week = [9, 10, 11, 12, 13, 14, 15, 16].map(
+      (d) => puzzleForDay(`2026-12-${String(d).padStart(2, '0')}`).id
+    );
+    assert.deepEqual(
+      week,
+      PUZZLES.map((p) => p.id)
+    );
+    assert.equal(puzzleForDay(ROTATION_START).id, PUZZLES[0]!.id);
   });
 
   it('validates day keys', () => {

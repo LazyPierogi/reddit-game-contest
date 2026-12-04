@@ -5,11 +5,21 @@
 import still1 from './stills/puzzle-1.webp';
 import still2 from './stills/puzzle-2.webp';
 import still3 from './stills/puzzle-3.webp';
+import still4 from './stills/puzzle-4.webp';
+import still5 from './stills/puzzle-5.webp';
+import still6 from './stills/puzzle-6.webp';
+import still7 from './stills/puzzle-7.webp';
+import still8 from './stills/puzzle-8.webp';
 
 const STILLS: Partial<Record<number, string>> = {
   1: still1,
   2: still2,
   3: still3,
+  4: still4,
+  5: still5,
+  6: still6,
+  7: still7,
+  8: still8,
 };
 
 export const stillFor = (id: number): string | undefined => STILLS[id];
