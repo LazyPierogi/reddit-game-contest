@@ -10,13 +10,33 @@ export type PlaceKind =
 export type Tool = PlaceKind | 'pickaxe';
 export type AnchorKind =
   'spring' | 'jetty' | 'home' | 'bakery' | 'oak' | 'millA';
-export type StructKind = Exclude<PlaceKind, 'water'> | AnchorKind;
+/** Landscape pieces that stand on a start board (puzzle data only). */
+export type LandscapeKind = 'bush' | 'boulder';
+export type StructKind =
+  Exclude<PlaceKind, 'water'> | AnchorKind | LandscapeKind;
+
+/**
+ * Ground that changes what a meadow cell allows (puzzle data only):
+ * 'rock' takes no water (people walk, houses stand); 'reeds' take no building
+ * (people walk, the river may run through).
+ */
+export type Ground = 'rock' | 'reeds';
+
+/**
+ * Which neighbours a bridge joins: 'col' = the cells above and below it (same
+ * column), 'row' = the cells left and right of it (same row).
+ */
+export type Span = 'col' | 'row';
 
 export type Cell = {
   base: 'meadow' | 'water';
   struct: StructKind | null;
   carved: boolean;
   who: string | null;
+  /** Rock or reeds underfoot; fixed for the whole puzzle. */
+  ground?: Ground;
+  /** Set on bridges only: the two banks the bridge joins. */
+  span?: Span;
 };
 
 /** Square board. Cell index = row * size + col. */
@@ -37,7 +57,12 @@ export type Puzzle = {
   scene: string;
   size: number;
   anchors: readonly { kind: AnchorKind; cell: string; who?: string }[];
-  start: readonly { kind: 'wall' | 'block' | 'tree'; cell: string }[];
+  start: readonly {
+    kind: 'wall' | 'block' | 'tree' | LandscapeKind;
+    cell: string;
+  }[];
+  /** Rock and reeds. A cell holds one ground kind. */
+  ground?: readonly { kind: Ground; cell: string }[];
   set: Readonly<Partial<Record<Tool, number>>>;
   main: Goal;
   stars: readonly [Goal, Goal, Goal];
@@ -55,6 +80,9 @@ export type Refusal =
   | 'anchor'
   | 'needs-meadow'
   | 'needs-water'
+  | 'needs-banks'
+  | 'dry-ground'
+  | 'no-building'
   | 'not-masonry'
   | 'already-carved';
 
@@ -123,6 +151,34 @@ export function findStruct(
   return out;
 }
 
+/**
+ * The banks a bridge on water cell `i` would join, or null when it joins
+ * nothing. A bridge spans the river: on one axis both neighbours are land (in
+ * the board, not water, not the spring), and on the other axis at least one
+ * neighbour is river (water or the spring). So it fits a straight stretch or
+ * the end of a river, never a bend, the board edge, or a lone puddle.
+ */
+export function bridgeSpan(board: Board, i: number): Span | null {
+  const n = board.size;
+  const r = Math.floor(i / n);
+  const c = i % n;
+  const at = (rr: number, cc: number): Cell | undefined =>
+    rr >= 0 && rr < n && cc >= 0 && cc < n
+      ? board.cells[rr * n + cc]
+      : undefined;
+  const land = (x: Cell | undefined) =>
+    x !== undefined && x.base === 'meadow' && x.struct !== 'spring';
+  const river = (x: Cell | undefined) =>
+    x !== undefined && (x.base === 'water' || x.struct === 'spring');
+  const up = at(r - 1, c);
+  const down = at(r + 1, c);
+  const left = at(r, c - 1);
+  const right = at(r, c + 1);
+  if (land(up) && land(down) && (river(left) || river(right))) return 'col';
+  if (land(left) && land(right) && (river(up) || river(down))) return 'row';
+  return null;
+}
+
 // ---------------------------------------------------------------- state
 
 export function startBoard(p: Puzzle): Board {
@@ -140,6 +196,8 @@ export function startBoard(p: Puzzle): Board {
   }
   for (const s of p.start)
     cellAt(board, parseCell(s.cell, p.size)).struct = s.kind;
+  for (const g of p.ground ?? [])
+    cellAt(board, parseCell(g.cell, p.size)).ground = g.kind;
   return board;
 }
 
@@ -181,20 +239,24 @@ export function check(
     case 'water':
       // Water may be laid under masonry; it stays blocked until carved.
       if (isAnchor) return 'anchor';
+      if (cell.ground === 'rock') return 'dry-ground';
       if (cell.struct !== null && !CARVABLE.has(cell.struct)) return 'occupied';
       return cell.base === 'meadow' ? null : 'occupied';
     case 'bridge':
       if (cell.struct !== null) return isAnchor ? 'anchor' : 'occupied';
-      return cell.base === 'water' ? null : 'needs-water';
+      if (cell.base !== 'water') return 'needs-water';
+      if (cell.ground === 'reeds') return 'no-building';
+      return bridgeSpan(board, action.cell) ? null : 'needs-banks';
     case 'wall':
     case 'block':
       if (cell.struct !== null) return isAnchor ? 'anchor' : 'occupied';
-      return null;
+      return cell.ground === 'reeds' ? 'no-building' : null;
     case 'house':
     case 'tree':
     case 'mill':
       if (cell.struct !== null) return isAnchor ? 'anchor' : 'occupied';
-      return cell.base === 'meadow' ? null : 'needs-meadow';
+      if (cell.base !== 'meadow') return 'needs-meadow';
+      return cell.ground === 'reeds' ? 'no-building' : null;
   }
 }
 
@@ -210,7 +272,12 @@ export function apply(p: Puzzle, state: GameState, action: Action): GameState {
   const tool: Tool = action.t === 'strike' ? 'pickaxe' : action.tool;
   if (action.t === 'strike') cell.carved = true;
   else if (action.tool === 'water') cell.base = 'water';
-  else cell.struct = action.tool;
+  else {
+    cell.struct = action.tool;
+    // The bridge keeps the banks it was built between, even if one floods later.
+    if (action.tool === 'bridge')
+      cell.span = bridgeSpan(state.board, action.cell)!;
+  }
   return {
     board,
     used: { ...state.used, [tool]: (state.used[tool] ?? 0) + 1 },
@@ -229,6 +296,33 @@ export function replay(
     state = apply(p, state, action);
   }
   return { state, invalidAt: null };
+}
+
+/**
+ * Takes back the player's latest action on `cell`. Later actions that the new
+ * board no longer allows (a bridge whose water is gone) go with it and are
+ * listed in `dropped`. Returns null when the player did nothing on that cell.
+ */
+export function withdraw(
+  p: Puzzle,
+  actions: readonly Action[],
+  cell: number
+): { actions: Action[]; dropped: Action[] } | null {
+  const at = actions.findLastIndex((a) => a.cell === cell);
+  if (at < 0) return null;
+  let state = startState(p);
+  const kept: Action[] = [];
+  const dropped: Action[] = [];
+  actions.forEach((action, i) => {
+    if (i === at) return;
+    if (check(p, state, action)) {
+      dropped.push(action);
+      return;
+    }
+    state = apply(p, state, action);
+    kept.push(action);
+  });
+  return { actions: kept, dropped };
 }
 
 /** Cells where the tool can be used right now (ignores the remaining count). */
@@ -257,11 +351,40 @@ export function flows(cell: Cell): boolean {
   return CARVABLE.has(cell.struct) && cell.carved;
 }
 
+/**
+ * Whether people can stand on a cell. Masonry is never walked over: carved on
+ * meadow it is a passage (gate, archway); carved on water it is an arch for
+ * the river only. Only bridges cross water. Fruit bushes are low: people walk
+ * through them (they still take the cell from water and buildings).
+ */
 export function walkable(cell: Cell): boolean {
   const s = cell.struct;
-  if (s === 'bridge' || s === 'block') return true; // bridge deck or masonry top
-  if (s === 'wall') return cell.carved && cell.base === 'meadow'; // a carved wall on meadow is a gate
-  return s === null && cell.base === 'meadow';
+  if (s === 'bridge') return true;
+  if (s === 'wall' || s === 'block')
+    return cell.carved && cell.base === 'meadow';
+  return (s === null || s === 'bush') && cell.base === 'meadow';
+}
+
+/** People step on and off a bridge only at its two ends. */
+function bridgeAllows(
+  cell: Cell,
+  i: number,
+  other: number,
+  size: number
+): boolean {
+  if (cell.struct !== 'bridge') return true;
+  const sameColumn = i % size === other % size;
+  return cell.span === 'col' ? sameColumn : !sameColumn;
+}
+
+/** Whether a walker can step from cell `a` to the neighbouring cell `b`. */
+export function canStep(board: Board, a: number, b: number): boolean {
+  const cb = cellAt(board, b);
+  return (
+    walkable(cb) &&
+    bridgeAllows(cellAt(board, a), a, b, board.size) &&
+    bridgeAllows(cb, b, a, board.size)
+  );
 }
 
 /** Flowing cells mapped to their BFS distance from the spring (1 = touches the spring). */
@@ -291,7 +414,7 @@ export function flowDistances(board: Board): Map<number, number> {
 function bfsRoute(
   board: Board,
   start: number,
-  passable: (i: number) => boolean,
+  passable: (from: number, to: number) => boolean,
   arrived: (i: number) => boolean,
   fallbackScore: (i: number, depth: number) => number
 ): Route {
@@ -299,7 +422,7 @@ function bfsRoute(
   const depth = new Map<number, number>();
   const queue: number[] = [];
   for (const n of neighbors(board.size, start)) {
-    if (passable(n)) {
+    if (passable(start, n)) {
       parent.set(n, start);
       depth.set(n, 1);
       queue.push(n);
@@ -318,7 +441,7 @@ function bfsRoute(
     const cur = queue[head]!;
     if (arrived(cur)) return { ok: true, path: trace(cur) };
     for (const n of neighbors(board.size, cur)) {
-      if (!parent.has(n) && n !== start && passable(n)) {
+      if (!parent.has(n) && n !== start && passable(cur, n)) {
         parent.set(n, cur);
         depth.set(n, depth.get(cur)! + 1);
         queue.push(n);
@@ -346,11 +469,67 @@ export function walkRoute(board: Board, from: number, to: number): Route {
   const route = bfsRoute(
     board,
     from,
-    (i) => walkable(cellAt(board, i)),
-    (i) => neighbors(board.size, i).includes(to),
+    (a, b) => canStep(board, a, b),
+    (i) =>
+      neighbors(board.size, i).includes(to) &&
+      bridgeAllows(cellAt(board, i), i, to, board.size),
     (i, d) => manhattan(board.size, i, to) * 1000 + d
   );
   return route.ok ? { ok: true, path: [...route.path, to] } : route;
+}
+
+/**
+ * For a walk that fails: the uncarved masonry cells on the cheapest route that
+ * would work if they were carved. Empty when no carving helps (a river with no
+ * bridge, a house in the way). The client lights these cells up.
+ */
+export function walkBlockers(board: Board, from: number, to: number): number[] {
+  const WALL_COST = 50;
+  const isMasonry = (i: number): boolean => {
+    const c = cellAt(board, i);
+    return (
+      (c.struct === 'wall' || c.struct === 'block') &&
+      !c.carved &&
+      c.base === 'meadow'
+    );
+  };
+  const cost = new Map<number, number>([[from, 0]]);
+  const parent = new Map<number, number>();
+  const open = new Set<number>([from]);
+  while (open.size > 0) {
+    let cur = -1;
+    for (const i of open) if (cur < 0 || cost.get(i)! < cost.get(cur)!) cur = i;
+    open.delete(cur);
+    if (
+      cur !== from &&
+      neighbors(board.size, cur).includes(to) &&
+      bridgeAllows(cellAt(board, cur), cur, to, board.size)
+    ) {
+      const walls: number[] = [];
+      for (let i = cur; i !== from; i = parent.get(i)!)
+        if (isMasonry(i)) walls.push(i);
+      return walls.reverse();
+    }
+    for (const n of neighbors(board.size, cur)) {
+      const masonry = isMasonry(n);
+      if (!masonry && !canStep(board, cur, n)) continue;
+      if (
+        masonry &&
+        !(
+          bridgeAllows(cellAt(board, cur), cur, n, board.size) &&
+          bridgeAllows(cellAt(board, n), n, cur, board.size)
+        )
+      )
+        continue;
+      const next = cost.get(cur)! + (masonry ? WALL_COST : 1);
+      if (next < (cost.get(n) ?? Infinity)) {
+        cost.set(n, next);
+        parent.set(n, cur);
+        open.add(n);
+      }
+    }
+  }
+  return [];
 }
 
 /**
@@ -364,7 +543,7 @@ export function boatRoute(board: Board): Route {
   return bfsRoute(
     board,
     spring,
-    (i) => flows(cellAt(board, i)),
+    (_, i) => flows(cellAt(board, i)),
     (i) => jetty !== undefined && neighbors(board.size, i).includes(jetty),
     (i, d) =>
       -d * 1000 + (jetty === undefined ? 0 : manhattan(board.size, i, jetty))
@@ -401,6 +580,9 @@ export function clusterSize(
 
 // ---------------------------------------------------------------- goals
 
+/** What counts as a house in goals: placed houses and the cast's homes, not the bakery. */
+export const HOUSES: ReadonlySet<StructKind> = new Set(['house', 'home']);
+
 const touchesFlow = (
   board: Board,
   flowing: Map<number, number>,
@@ -426,19 +608,15 @@ export function checkGoal(board: Board, goal: Goal): boolean {
       ).ok;
     case 'houses':
       return (
-        clusterSize(
-          board,
-          new Set(['house', 'home']),
-          parseCell(goal.home, board.size)
-        ) >= goal.n
+        clusterSize(board, HOUSES, parseCell(goal.home, board.size)) >= goal.n
       );
     case 'forest':
       return clusterSize(board, new Set(['tree'])) >= goal.n;
     case 'riverside':
+      // Every house counts, homes included (as in the 'houses' goal).
       return (
-        findStruct(board, new Set(['house'])).filter((h) =>
-          touchesFlow(board, flowing, h)
-        ).length >= goal.n
+        findStruct(board, HOUSES).filter((h) => touchesFlow(board, flowing, h))
+          .length >= goal.n
       );
   }
 }

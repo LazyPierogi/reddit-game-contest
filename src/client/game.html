@@ -15,7 +15,7 @@
       <p class="kicker" id="kicker">Diorama</p>
       <h1 class="title" id="title">Loading today’s diorama…</h1>
       <p class="scene-line" id="scene-line"></p>
-      <ul class="goals" id="goals" aria-label="Goals"></ul>
+      <div class="note" id="goals" aria-label="Goals"></div>
     </header>
     <div id="labels" class="labels" aria-hidden="true"></div>
     <div id="bubbles" class="bubbles" aria-hidden="true"></div>
@@ -23,6 +23,15 @@
     <footer id="bottom" class="bottom">
       <div class="float">
         <p id="coach" class="coach" role="status" hidden></p>
+        <button
+          type="button"
+          id="speed"
+          class="btn small speed"
+          aria-pressed="false"
+          hidden
+        >
+          ×2
+        </button>
         <div id="result" class="result" hidden>
           <p id="result-text"></p>
           <button type="button" id="share" class="btn ghost">

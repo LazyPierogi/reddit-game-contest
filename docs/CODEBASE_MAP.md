@@ -20,9 +20,10 @@ Open Reddit's Devvit docs (https://developers.reddit.com/docs) when touching Int
 | Surface | Owner | Proof |
 | --- | --- | --- |
 | Rules engine (placement, pickaxe, water, routes, goals, scoring) | `src/shared/engine.ts` | `npm run test:unit` (fixtures from the paper kit's solutions and traps) |
-| Puzzle data (8 daily puzzles, "Trick of the Day") | `src/shared/puzzles.ts` | `npm run test:unit` (`puzzles.test.ts`: solver finds 3 stars, the daily set is exact, the trap scores 2 stars) |
-| Puzzle checker (exhaustive search for main + 3 stars; tests and design only, never bundled) | `src/shared/solver.ts` | `npm run test:unit` |
-| Paper-kit puzzles (retired from the rotation; engine rule fixtures) | `src/shared/paper-puzzles.ts` | `npm run test:unit` (`engine.test.ts`, agrees with `paper_kit.py`) |
+| Puzzle data (8 daily puzzles, "Trick of the Day") | `src/shared/puzzles.ts` | `npm run test:unit` (`puzzles.test.ts`: solver finds 3 stars, the daily set is exact, 2 to 3 plans and 10 to 50 layouts, the trap scores 2 stars) |
+| Puzzle checker (exhaustive search for main + 3 stars; tests and design only, never bundled) | `src/shared/solver.ts` | `npm run test:unit` (`solver.test.ts`: agrees with a brute-force count on landscape) |
+| Landscape (bush, boulder, rock, reeds): rules in the engine, 3D props in `src/client/scene/props.ts`, ground props in `diorama.ts` | `src/shared/engine.ts`, `src/client/scene/` | `engine.test.ts` (landscape rules), browser pane check |
+| Paper-kit puzzles (retired from the rotation; engine rule fixtures) | `src/shared/paper-puzzles.ts` | `npm run test:unit` (`engine.test.ts`; the masonry and bridge rules of 2026-12-04 differ from `paper_kit.py`) |
 | Day model (day number, puzzle for a date; `ROTATION_START` = 2026-12-09 shows puzzle 1) | `src/shared/daily.ts` | `npm run test:unit` |
 | Client and server data shapes, action validation | `src/shared/api.ts` | `npm run test:types` |
 | 3D scene (camera, terrain, props, water, picking, capture) | `src/client/scene/` (`diorama.ts` owns the scene; `terrain.ts`, `props.ts`, `life.ts`; look values in `look.ts`) | Static build in the browser pane at 375x812; phone check in playtest |
@@ -38,7 +39,8 @@ Open Reddit's Devvit docs (https://developers.reddit.com/docs) when touching Int
 | `README.md` (contest requirement) | `README.md` at root | Manual read-through |
 | Third-party notices | `THIRD_PARTY_NOTICES.md`; provenance table in `docs/PROJECT_MEMORY.md` | Read-through when a dependency or asset is added |
 | Game design spec | `docs/GAME_DESIGN.md` | Read-through against decisions in `docs/PROJECT_MEMORY.md` |
-| Reference rules engine and paper puzzles | `docs/prototype/paper_kit.py` (reference only; `src/shared/engine.ts` is the owner for the game) | `python3 docs/prototype/paper_kit.py` checks every solution and trap |
+| Art direction target | `docs/art/render-target.png` (generated with Codex, reference only, not shipped); decision in `docs/PROJECT_MEMORY.md` | Side-by-side screenshot of the game against the target |
+| Reference rules engine and paper puzzles | `docs/prototype/paper_kit.py` (reference only; `src/shared/engine.ts` is the owner for the game) | `python3 docs/prototype/paper_kit.py` checks every solution and trap (old masonry rule: people walked over carved blocks; outdated since 2026-12-04) |
 
 ## Inline Stills
 

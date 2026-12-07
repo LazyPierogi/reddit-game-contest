@@ -1,12 +1,15 @@
 // Proof for every daily puzzle ("Trick of the Day", docs/GAME_DESIGN.md):
 // 1. the solver finds a solution with the main goal and three stars;
 // 2. the daily set is exact: one tile fewer of any kind makes three stars impossible;
-// 3. the obvious plan (the trap) meets the main goal with exactly two stars.
+// 3. the obvious plan (the trap) meets the main goal with exactly two stars;
+// 4. the main goal needs work: it is not met on the start board;
+// 5. the puzzle is open enough: 2 to 3 plans and 10 to 50 layouts (design rule 8).
 
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   evaluate,
+  startBoard,
   parseCell,
   replay,
   type Action,
@@ -14,20 +17,30 @@ import {
   type Puzzle,
 } from './engine.ts';
 import { PUZZLES, puzzleById } from './puzzles.ts';
-import { slack, solve } from './solver.ts';
+import { openness, slack, solve } from './solver.ts';
+
+/**
+ * Openness standard (docs/GAME_DESIGN.md, Puzzle Design Rule 8; Mario,
+ * 2026-12-07). Plans are the different ways to solve the structure (river,
+ * carved stone, bridge); layouts also count where houses, trees and mills stand.
+ */
+const OPENNESS = {
+  plans: { min: 2, max: 3 },
+  layouts: { min: 10, max: 50 },
+};
+
+/**
+ * Puzzles that wait for a redesign (Mario, 2026-12-07). Remove an id when its
+ * puzzle is rebuilt; the test below fails for an entry that is already in the band.
+ */
+const PENDING_REDESIGN = new Set([2]);
 
 type Plan = { place: Partial<Record<PlaceKind, string[]>>; pickaxe?: string[] };
 
 /** The obvious plan per puzzle: it misses exactly the star the trick earns. */
 const TRAPS: Record<number, Plan> = {
+  // River straight down: it cuts Mira off from her mill.
   1: {
-    place: {
-      water: ['B2', 'C2', 'D2', 'D3', 'E3'],
-      house: ['B1', 'D1'],
-      mill: ['C3'],
-    },
-  },
-  2: {
     place: {
       water: ['B3', 'C3', 'D3', 'E3'],
       house: ['B2', 'D2'],
@@ -35,43 +48,65 @@ const TRAPS: Record<number, Plan> = {
     },
     pickaxe: ['C3', 'C5'],
   },
+  // Houses on both sides of Bram's door take the only places by the water.
+  2: {
+    place: {
+      water: ['B1', 'B2', 'B3', 'B4'],
+      bridge: ['B3'],
+      house: ['A2', 'A4'],
+      mill: ['A5'],
+    },
+    pickaxe: ['C3'],
+  },
+  // River along row B: the bridge lands on a house, so Mira cannot cross.
   3: {
     place: {
       water: ['B1', 'B2', 'B3', 'B4', 'B5', 'C5', 'D5'],
-      bridge: ['B4'],
-      house: ['C2', 'C4'],
+      bridge: ['B2'],
+      house: ['C2', 'D3'],
     },
   },
+  // The granary opens for Bram, and the river stays on his side of the hedge.
   4: {
-    place: { water: ['B3', 'C3', 'D3'], house: ['B1', 'D1'], mill: ['C2'] },
+    place: { water: ['B1', 'B2'], house: ['D1', 'E1'], mill: ['A2'] },
     pickaxe: ['C3'],
   },
+  // The bridge serves Bram; the wall keeps Mira away from it.
   5: {
-    place: { water: ['B3', 'C3', 'D3'], bridge: ['B3'], house: ['A1', 'A2'] },
+    place: {
+      water: ['B3', 'C3', 'D3', 'E3'],
+      bridge: ['B3'],
+      house: ['A1', 'A2'],
+    },
+    pickaxe: ['C3'],
   },
+  // The river takes the gatehouse; Mira's houses box her in.
   6: {
     place: {
-      water: ['B1', 'B2', 'B3', 'C3', 'D3', 'D4', 'D5'],
-      house: ['B5', 'B4'],
-      mill: ['A2'],
+      water: ['A2', 'A3', 'B3', 'C3', 'D3', 'E3'],
+      bridge: ['B3'],
+      house: ['A4', 'B5'],
+      tree: ['D4', 'D5', 'E5'],
     },
-    pickaxe: ['C3'],
+    pickaxe: ['C3', 'C2'],
   },
+  // Three houses around Bram close his doors: the town is built, but he is boxed in.
   7: {
     place: {
-      water: ['B2', 'C2', 'D2', 'E2', 'E3', 'F3', 'F4'],
-      house: ['A6', 'B5', 'B6'],
+      water: ['B2', 'C2', 'D2', 'E2', 'E3', 'E4', 'E5'],
+      house: ['A4', 'A6', 'B5'],
       mill: ['C3'],
     },
     pickaxe: ['D2'],
   },
+  // The river runs around the village, so no house stands on its bank.
   8: {
     place: {
-      water: ['B1', 'C1', 'C2', 'D2', 'E2', 'F2', 'F3', 'F4', 'F5'],
-      house: ['B6', 'B5', 'B4'],
-      mill: ['B2'],
+      water: ['B1', 'C1', 'D1', 'E1', 'E2', 'E3', 'E4', 'E5', 'E6'],
+      bridge: ['E3'],
+      house: ['A5', 'A4', 'B5'],
     },
-    pickaxe: ['D2'],
+    pickaxe: ['D1', 'D3'],
   },
 };
 
@@ -99,12 +134,38 @@ describe('daily puzzles', () => {
 
   for (const p of PUZZLES) {
     describe(`#${p.id} ${p.title}`, () => {
+      it('starts with the main goal unmet', () => {
+        assert.equal(evaluate(p, startBoard(p)).main, false);
+      });
+
       it('has a three-star solution', () => {
         assert.ok(solve(p), 'solver finds main + three stars');
       });
 
       it('has an exact daily set', () => {
         assert.deepEqual(slack(p), []);
+      });
+
+      it('is open enough: 2 to 3 plans, 10 to 50 layouts', () => {
+        // One layout past the limit is enough to know a puzzle is too loose.
+        const { plans, layouts } = openness(p, OPENNESS.layouts.max + 1);
+        const inBand =
+          plans >= OPENNESS.plans.min &&
+          plans <= OPENNESS.plans.max &&
+          layouts >= OPENNESS.layouts.min &&
+          layouts <= OPENNESS.layouts.max;
+        const seen = `${plans} plans, ${layouts} layouts`;
+        if (PENDING_REDESIGN.has(p.id))
+          assert.equal(
+            inBand,
+            false,
+            `${seen}: in band, remove from PENDING_REDESIGN`
+          );
+        else
+          assert.ok(
+            inBand,
+            `${seen}: need ${OPENNESS.plans.min} to ${OPENNESS.plans.max} plans and ${OPENNESS.layouts.min} to ${OPENNESS.layouts.max} layouts`
+          );
       });
 
       it('the obvious plan scores two stars', () => {

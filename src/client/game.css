@@ -1,6 +1,6 @@
 :root {
-  --paper: #efe6d6;
-  --paper-deep: #e4d7c1;
+  --paper: #f7e7d8;
+  --paper-deep: #eed6c3;
   --ink: #2b2420;
   --ink-soft: #6b5d50;
   --line: #d3c5ae;
@@ -76,58 +76,109 @@ body {
   max-width: 34em;
 }
 
-.goals {
+/* The day's goals as a paper note: required on top, bonus stars below. */
+.note {
+  max-width: 26em;
+  margin-top: 4px;
+  padding: 10px 12px 8px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: #fbf5e6;
+  box-shadow: 0 2px 6px rgba(80, 60, 30, 0.12);
+  font-size: 13px;
+  line-height: 1.25;
+}
+
+.note-block h2 {
+  margin: 0 0 4px;
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  font-size: 11px;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+}
+
+.note-block h2 span {
+  font-weight: 400;
+  letter-spacing: 0;
+  text-transform: none;
+  opacity: 0.8;
+}
+
+.note-block.bonus {
+  margin-top: 8px;
+  padding-top: 7px;
+  border-top: 1px dashed var(--line);
+}
+
+.note-block ul {
   list-style: none;
   margin: 0;
   padding: 0;
+}
+
+.goal {
   display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.goal {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 5px 10px;
-  border-radius: 999px;
-  border: 1px solid var(--line);
-  background: rgba(255, 252, 245, 0.75);
-  font-size: 13px;
-  line-height: 1.2;
-  transition:
-    background 200ms,
-    border-color 200ms,
-    opacity 200ms;
-}
-
-.goal {
+  align-items: flex-start;
+  gap: 8px;
+  padding: 3px 0;
   pointer-events: auto;
   cursor: pointer;
 }
 
 .goal:active {
-  transform: scale(0.97);
+  opacity: 0.7;
 }
 
 .goal .mark {
-  font-weight: 700;
-  min-width: 1em;
+  flex: none;
+  width: 16px;
+  height: 16px;
   text-align: center;
+  font-weight: 700;
+  line-height: 16px;
 }
 
 .goal.main {
-  border-color: var(--ink-soft);
   font-weight: 600;
+  font-size: 14px;
 }
 
-.goal[data-state='yes'] {
-  background: #f7e7bd;
-  border-color: var(--gold);
+.goal.main .mark {
+  border: 2px solid var(--ink-soft);
+  border-radius: 4px;
+  line-height: 12px;
+  font-size: 13px;
+}
+
+.goal.bonus .mark {
+  font-size: 16px;
+  color: var(--ink-soft);
+}
+
+.goal[data-state='yes'] .mark {
+  color: var(--leaf);
+  border-color: var(--leaf);
+}
+
+.goal.bonus[data-state='yes'] .mark {
+  color: var(--gold);
+}
+
+.goal.main[data-state='yes'] > span:last-child,
+.goal.bonus[data-state='yes'] > span:last-child {
+  color: var(--ink);
 }
 
 .goal[data-state='no'] {
-  opacity: 0.6;
+  opacity: 0.65;
+}
+
+.goal.main[data-state='no'] .mark {
+  color: var(--roof);
+  border-color: var(--roof);
 }
 
 .bottom {
@@ -264,6 +315,25 @@ body {
   pointer-events: auto;
 }
 
+/* Shown only while Bring to life runs; sits at the right edge, above the tray. */
+.speed {
+  align-self: flex-end;
+  min-height: 40px;
+  min-width: 56px;
+  background: rgba(255, 252, 245, 0.92);
+  box-shadow: 0 4px 14px rgba(43, 36, 32, 0.12);
+}
+
+.speed[hidden] {
+  display: none;
+}
+
+.speed[aria-pressed='true'] {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--paper);
+}
+
 .coach {
   margin: 0;
   padding: 9px 14px;
@@ -312,8 +382,8 @@ body {
 .toast {
   position: fixed;
   left: 50%;
-  top: 46%;
-  transform: translate(-50%, -50%) scale(0.96);
+  top: 25%; /* game.ts parks it just under the header, above the board */
+  transform: translate(-50%, 0) scale(0.96);
   width: max-content;
   max-width: calc(100vw - 48px);
   padding: 8px 14px;
@@ -332,7 +402,7 @@ body {
 
 .toast.show {
   opacity: 0.94;
-  transform: translate(-50%, -50%) scale(1);
+  transform: translate(-50%, 0) scale(1);
 }
 
 .labels {

@@ -7,6 +7,24 @@ Project-specific collaboration feedback for the Reddit Daily Games Hackathon ent
 - When proposing or comparing game concepts, name the Quantic Foundry Gamer Motivation Model motivations each one serves (Action, Social, Mastery, Achievement, Immersion, Creativity and their sub-motivations, for example Discovery, Design, Strategy, Community). Source: https://quanticfoundry.com/gamer-motivation-model/
 - Design experience first, then mechanics, then aesthetics.
 
+## 2026-12-07 - Mario owns the clock
+
+- Do not warn Mario about the deadline or time left, and do not shrink a plan because of time. He tracks the schedule himself (the US deadline is Wednesday morning in Poland).
+- Pick the approach that gives the best result. Do not force Blender for its own sake, and do not hold back from it (or other quality work) to save time.
+- Why: a time warning during the render target work cut the scope before Mario asked for it.
+
+## 2026-12-07 - Art iterations: keep the early charm in view
+
+- When iterating on art, show the strongest early candidate next to the final one. Do not steer toward "restrained" or "clean" at the cost of cozy charm and organic softness.
+- Why: in the render target work Mario preferred round 1 (cozy, charming shapes) over the polished round 4, which read as too clean and synthetic.
+- In a live feedback round, Mario's reaction to the images outranks older art direction in the docs (for example "clay look"). Do not keep pulling the image back toward a documented style he is now redefining.
+- Take relayed feedback at its word. Do not add interpretations that it does not state (the occupancy note asked only for a distinct full-cell base; "rock as a path" was invented).
+
+## 2026-12-07 - Puzzles are measured in plans and layouts, not raw solutions
+
+- When building or changing a daily puzzle, run `openness` from the solver and report both numbers with the puzzle. Standard: 2 to 3 plans and 10 to 50 layouts. A plan is a way to solve the structure (river, carved stone, bridges); houses, trees and mills do not count. Reject outside the standard and build a new puzzle instead of tuning a bad one.
+- Why: Mario played the week and most puzzles felt like one answer. A first rule of "5 to 15 solutions" counted every moved house as a new solution, so it rejected a puzzle with one clear plan and accepted one with four. Mario then asked to count the real plans and set 2 to 3 (1 to 3 was too rigid).
+
 ## 2026-12-04 - Polish without calques from English
 
 - Write Polish the way a Polish speaker says it. Do not translate English UI or dev phrases word for word ("kładzie element" for "places a piece" read as a calque). Prefer natural verbs, or keep the established English term when Polish has no natural one.

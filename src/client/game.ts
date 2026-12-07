@@ -11,8 +11,11 @@ import {
   parseCell,
   remaining,
   replay,
+  withdraw,
   startBoard,
   targets,
+  walkBlockers,
+  walkRoute,
   type Action,
   type Board,
   type GameState,
@@ -46,6 +49,9 @@ const REFUSAL_TEXT: Record<Refusal, string> = {
   anchor: 'That piece belongs to the scene',
   'needs-meadow': 'That goes on meadow',
   'needs-water': 'Bridges go on water',
+  'needs-banks': 'A bridge needs land on both sides of the river',
+  'dry-ground': 'Bare rock: no river can run here',
+  'no-building': 'The reeds stay wild: nothing is built here',
   'not-masonry': 'The pickaxe only carves stone',
   'already-carved': 'Already carved',
 };
@@ -63,6 +69,7 @@ const ui = {
   tray: $('tray'),
   undo: $<HTMLButtonElement>('undo'),
   restart: $<HTMLButtonElement>('restart'),
+  speed: $<HTMLButtonElement>('speed'),
   rotateLeft: $<HTMLButtonElement>('rotate-left'),
   rotateRight: $<HTMLButtonElement>('rotate-right'),
   life: $<HTMLButtonElement>('life'),
@@ -111,6 +118,8 @@ let toastTimer = 0;
 function toast(text: string, ms = 1600): void {
   if (!text) return;
   ui.toast.textContent = text;
+  // Above the board, never over the piece the player just touched.
+  ui.toast.style.top = `${ui.top.getBoundingClientRect().bottom + 6}px`;
   ui.toast.classList.add('show');
   clearTimeout(toastTimer);
   toastTimer = window.setTimeout(() => ui.toast.classList.remove('show'), ms);
@@ -206,10 +215,12 @@ function buildLabels(board: Board): void {
 const GOAL_RULE: Record<Goal['type'], string> = {
   boat: 'The river must run from the spring to the jetty.',
   mill: 'A mill turns when it touches flowing water.',
-  walk: 'People walk on meadow, bridges and masonry. Water, walls and buildings stop them.',
-  houses: 'Houses count when their sides touch.',
+  walk: 'People walk on meadow, across bridges, and through carved gates. Water, stone and buildings stop them.',
+  houses:
+    "Houses count when their sides touch. Bram's and Mira's homes count too.",
   forest: 'Trees count when their sides touch.',
-  riverside: 'A house is on the riverbank when it touches flowing water.',
+  riverside:
+    "A house is on the riverbank when it touches flowing water. Bram's and Mira's homes count too.",
 };
 
 function goalCells(g: Goal): number[] {
@@ -224,6 +235,8 @@ function goalCells(g: Goal): number[] {
       return findStruct(board, new Set(['millA']));
     case 'houses':
       return [parseCell(g.home, n)];
+    case 'riverside':
+      return findStruct(board, new Set(['home']));
     default:
       return [];
   }
@@ -242,6 +255,35 @@ function showGoal(g: Goal): void {
     labels.forEach((l) => l.el.classList.remove('lit'));
     if (!tool) diorama.setHighlights([]);
   }, 2600);
+}
+
+/**
+ * After a run: a walker that was stopped by masonry gets that masonry lit up,
+ * with the reason in words. Rivers and houses name nothing here.
+ */
+function showBlockers(board: Board): void {
+  const lit = new Set<number>();
+  let who: string | null = null;
+  for (const g of [puzzle.main, ...puzzle.stars]) {
+    if (g.type !== 'walk') continue;
+    const from = parseCell(g.from, board.size);
+    const to = parseCell(g.to, board.size);
+    if (walkRoute(board, from, to).ok) continue;
+    const cells = walkBlockers(board, from, to);
+    if (cells.length === 0) continue;
+    who ??= board.cells[from]?.who ?? null;
+    cells.forEach((c) => lit.add(c));
+  }
+  if (lit.size === 0) return;
+  const cells = [...lit];
+  diorama.setHighlights(cells);
+  diorama.flagProps(cells);
+  toast(`A wall stops ${who ?? 'the walker'}. The pickaxe can open it.`, 3400);
+  clearTimeout(goalTimer);
+  goalTimer = window.setTimeout(() => {
+    diorama.flagProps([]);
+    diorama.setHighlights(tool ? targets(puzzle, state, tool) : []);
+  }, 3400);
 }
 
 // ---------------------------------------------------------------- coach
@@ -275,7 +317,9 @@ function advanceCoach(event: 'start' | 'placed' | 'lived'): void {
   if (coachStep === 'place' && event === 'placed') coachStep = 'live';
   if (coachStep === 'live' && event !== 'lived') {
     if (nudgeTool === 'water') nudgeTool = null;
-    coach('Build freely. Bring to life tests your diorama, as often as you like.');
+    coach(
+      'Build freely. Bring to life tests your diorama, as often as you like.'
+    );
     return;
   }
   if (coachStep === 'live' && event === 'lived') {
@@ -291,31 +335,56 @@ function advanceCoach(event: 'start' | 'placed' | 'lived'): void {
 
 // ---------------------------------------------------------------- render UI
 
-const goalMark = (g: Goal, isMain: boolean) =>
-  isMain ? (g.type === 'mill' ? '⚙' : '⛵') : '★';
+/** One line on the note: a box for the required goal, a star for each bonus. */
+function goalLine(g: Goal, ok: boolean | null, isMain: boolean): HTMLLIElement {
+  const li = document.createElement('li');
+  li.className = isMain ? 'goal main' : 'goal bonus';
+  li.dataset.state = ok === null ? 'idle' : ok ? 'yes' : 'no';
+  const mark = document.createElement('span');
+  mark.className = 'mark';
+  mark.setAttribute('aria-hidden', 'true');
+  if (isMain) mark.textContent = ok === null ? '' : ok ? '✓' : '✕';
+  else mark.textContent = ok ? '★' : '☆';
+  const text = document.createElement('span');
+  text.textContent = g.text;
+  li.append(mark, text);
+  li.addEventListener('click', () => showGoal(g));
+  return li;
+}
 
+function noteBlock(
+  kind: 'required' | 'bonus',
+  title: string,
+  hint: string,
+  lines: HTMLLIElement[]
+): HTMLElement {
+  const block = document.createElement('section');
+  block.className = `note-block ${kind}`;
+  const head = document.createElement('h2');
+  head.textContent = title;
+  const small = document.createElement('span');
+  small.textContent = hint;
+  head.append(small);
+  const list = document.createElement('ul');
+  list.append(...lines);
+  block.append(head, list);
+  return block;
+}
+
+/** The day's goals as a paper note: what you must do, then what earns stars. */
 function renderGoals(result: Result | null): void {
-  const all: [Goal, boolean | null, boolean][] = [
-    [puzzle.main, result ? result.main : null, true],
-    ...puzzle.stars.map((g, k): [Goal, boolean | null, boolean] => [
-      g,
-      result ? result.stars[k]! : null,
-      false,
-    ]),
-  ];
   ui.goals.replaceChildren(
-    ...all.map(([g, ok, isMain]) => {
-      const li = document.createElement('li');
-      li.className = isMain ? 'goal main' : 'goal';
-      li.dataset.state = ok === null ? 'idle' : ok ? 'yes' : 'no';
-      const mark = document.createElement('span');
-      mark.className = 'mark';
-      mark.textContent =
-        ok === false ? (isMain ? '✕' : '☆') : goalMark(g, isMain);
-      li.append(mark, g.text);
-      li.addEventListener('click', () => showGoal(g));
-      return li;
-    })
+    noteBlock('required', 'To finish', 'required', [
+      goalLine(puzzle.main, result ? result.main : null, true),
+    ]),
+    noteBlock(
+      'bonus',
+      'Bonus stars',
+      'optional, up to 3',
+      puzzle.stars.map((g, k) =>
+        goalLine(g, result ? result.stars[k]! : null, false)
+      )
+    )
   );
 }
 
@@ -411,16 +480,34 @@ function commit(next: Action[], placed?: number): void {
   void scheduleSave(false);
 }
 
+/** Takes back the player's latest action on a cell and says what went. */
+function removeAt(cell: number): boolean {
+  const taken = withdraw(puzzle, actions, cell);
+  if (!taken) return false;
+  const last = actions.findLast((a) => a.cell === cell)!;
+  const what = last.t === 'strike' ? 'Carving' : TOOL_LABEL[last.tool];
+  const n = taken.dropped.length;
+  const extra = n ? ` (and ${n} piece${n > 1 ? 's' : ''} that needed it)` : '';
+  commit(taken.actions);
+  toast(`${what} removed${extra}`);
+  return true;
+}
+
 function tapCell(cell: number): void {
   if (busy) return;
   if (!tool) {
-    toast('Pick a piece below');
+    if (!removeAt(cell)) toast('Pick a piece below');
     return;
   }
   const action: Action =
     tool === 'pickaxe' ? { t: 'strike', cell } : { t: 'place', tool, cell };
   const refusal = check(puzzle, state, action);
   if (refusal) {
+    // Tapping a piece of the selected kind that you placed takes it back.
+    const last = actions.findLast((a) => a.cell === cell);
+    const sameKind =
+      last && (last.t === 'strike' ? 'pickaxe' : last.tool) === tool;
+    if (sameKind && removeAt(cell)) return;
     diorama.refuse(cell);
     toast(REFUSAL_TEXT[refusal]);
     return;
@@ -429,15 +516,24 @@ function tapCell(cell: number): void {
   commit([...actions, action], cell);
 }
 
+/** x2 stays on between runs in this session, so a replay can go fast at once. */
+function setSpeed(fast: boolean): void {
+  diorama.runSpeed = fast ? 2 : 1;
+  ui.speed.setAttribute('aria-pressed', String(fast));
+}
+
 async function live(): Promise<void> {
   if (busy) return;
   busy = true;
+  ui.speed.hidden = false;
   diorama.setHighlights([]);
+  diorama.flagProps([]);
   ui.labels.classList.add('quiet');
   renderTray();
   resetScene();
   const local = evaluate(puzzle, state.board);
   await bringToLife(diorama, puzzle, state.board, say);
+  ui.speed.hidden = true;
   const server = await scheduleSave(true);
   busy = false;
   ui.labels.classList.remove('quiet');
@@ -446,6 +542,7 @@ async function live(): Promise<void> {
   maybeHint(result);
   selectTool(tool);
   showResult(result);
+  showBlockers(state.board);
 }
 
 async function shareShot(): Promise<void> {
@@ -495,6 +592,7 @@ ui.undo.addEventListener(
   () => actions.length && commit(actions.slice(0, -1))
 );
 ui.restart.addEventListener('click', () => commit([]));
+ui.speed.addEventListener('click', () => setSpeed(diorama.runSpeed === 1));
 /** Turns the board; waiting walkers step to the side that faces the camera. */
 async function turn(dir: 1 | -1): Promise<void> {
   await diorama.rotate(dir);

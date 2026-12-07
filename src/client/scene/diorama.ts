@@ -9,8 +9,14 @@ import {
   type Board,
   type Cell,
 } from '../../shared/engine.ts';
-import { CAMERA, CAPTURE, LEVEL, MOTION, PALETTE } from './look.ts';
-import { buildProp, propSignature, type PropSpec } from './props.ts';
+import { BASE, CAMERA, CAPTURE, LEVEL, LIGHT, MOTION, PALETTE } from './look.ts';
+import {
+  baseKind,
+  buildProp,
+  propSignature,
+  tickFoam,
+  type PropSpec,
+} from './props.ts';
 import { Terrain } from './terrain.ts';
 
 export type Insets = { top: number; bottom: number };
@@ -24,6 +30,8 @@ export type DioramaOptions = {
 type Tween = {
   start: number;
   dur: number;
+  /** Follows `runSpeed` instead of the wall clock: elapsed ms so far. */
+  scaled: { elapsed: number } | null;
   step: (t: number) => void;
   done: () => void;
 };
@@ -39,12 +47,16 @@ export class Diorama {
   readonly camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 100);
   readonly actors = new THREE.Group();
   private readonly opts: DioramaOptions;
-  private readonly sun = new THREE.DirectionalLight(0xfff1dc, 2.4);
+  private readonly sun = new THREE.DirectionalLight(LIGHT.sun, LIGHT.sunIntensity);
   private readonly world = new THREE.Group();
   private readonly propsGroup = new THREE.Group();
   private terrain: Terrain | null = null;
   private board: Board | null = null;
   private props = new Map<number, PropEntry>();
+  /** Meshes under a warm pulse (a blocker), with the material to put back. */
+  private flagged = new Map<THREE.Mesh, THREE.MeshStandardMaterial>();
+  /** Rock and reeds underfoot; a house may stand on rock, so these are apart. */
+  private groundProps = new Map<number, PropEntry>();
   private flowShown = new Float32Array(0);
   private flowTarget = new Float32Array(0);
   private flowStartAt = new Float64Array(0);
@@ -52,6 +64,8 @@ export class Diorama {
   private highlight: THREE.InstancedMesh | null = null;
   private refusal: THREE.Mesh;
   private tweens: Tween[] = [];
+  /** Playback speed of Bring to life (1 or 2). Changes take effect mid-run. */
+  runSpeed = 1;
   private azimuthIndex = 0;
   private azimuth = THREE.MathUtils.degToRad(CAMERA.baseAzimuthDeg);
   private lastTime = 0;
@@ -70,15 +84,20 @@ export class Diorama {
       Math.min(window.devicePixelRatio || 1, opts.maxPixelRatio)
     );
     this.renderer.setClearColor(0x000000, 0);
-    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.05;
+    // Neutral keeps the warm hues of the palette; ACES greyed them.
+    this.renderer.toneMapping = THREE.NeutralToneMapping;
+    this.renderer.toneMappingExposure = LIGHT.exposure;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap; // PCFSoft was removed in three r18x
 
-    const hemi = new THREE.HemisphereLight(0xfff4e2, 0x8a7a6a, 1.35);
-    this.sun.position.set(-4, 9, 5);
+    const hemi = new THREE.HemisphereLight(
+      LIGHT.sky,
+      LIGHT.ground,
+      LIGHT.hemiIntensity
+    );
     this.sun.castShadow = true;
-    this.sun.shadow.mapSize.set(1024, 1024);
+    this.sun.shadow.mapSize.set(LIGHT.shadowMapPx, LIGHT.shadowMapPx);
+    this.sun.shadow.radius = LIGHT.shadowRadius;
     this.sun.shadow.bias = -0.0006;
     this.sun.shadow.normalBias = 0.02;
     this.scene.add(hemi, this.sun, this.sun.target, this.world);
@@ -107,11 +126,14 @@ export class Diorama {
 
   /** Builds an empty board of the puzzle size. */
   setSize(n: number): void {
+    this.flagProps([]);
     if (this.terrain) this.world.remove(this.terrain.group);
     this.terrain = new Terrain(n);
     this.world.add(this.terrain.group);
     this.props.forEach((p) => this.propsGroup.remove(p.obj));
     this.props.clear();
+    this.groundProps.forEach((p) => this.propsGroup.remove(p.obj));
+    this.groundProps.clear();
     this.flowShown = new Float32Array(n * n);
     this.flowTarget = new Float32Array(n * n);
     this.flowStartAt = new Float64Array(n * n);
@@ -137,10 +159,18 @@ export class Diorama {
 
   /** Shows a board. `placed` gets the squish-in animation. */
   sync(board: Board, placed?: number): void {
+    this.flagProps([]);
     if (!this.terrain || board.size * board.size !== this.flowShown.length)
       this.setSize(board.size);
     this.board = board;
-    this.terrain!.setChannels((i) => board.cells[i]?.base === 'water');
+    this.terrain!.setChannels(
+      (i) =>
+        board.cells[i]?.base === 'water' || board.cells[i]?.struct === 'spring'
+    );
+    this.terrain!.setTufts((i) => {
+      const c = board.cells[i];
+      return !!c && c.base !== 'water' && !c.struct && !c.ground;
+    });
 
     // Props: rebuild only cells whose look changed.
     board.cells.forEach((cell, i) => {
@@ -161,6 +191,35 @@ export class Diorama {
       if (i === placed) this.squish(obj);
     });
 
+    // Rock and reeds never change; reeds sit lower once water reaches them.
+    board.cells.forEach((cell, i) => {
+      const covered = cell.ground === 'rock' && cell.struct !== null && hasBase(cell);
+      const spec: PropSpec | null =
+        cell.ground && !covered
+        ? {
+            kind: cell.ground,
+            carved: false,
+            onWater: cell.base === 'water',
+            turn: 0,
+            who: null,
+            seed: i,
+          }
+        : null;
+      const sig = spec ? propSignature(spec) : '';
+      const old = this.groundProps.get(i);
+      if ((old?.sig ?? '') === sig) return;
+      if (old) this.propsGroup.remove(old.obj);
+      if (!spec) {
+        this.groundProps.delete(i);
+        return;
+      }
+      const obj = buildProp(spec);
+      obj.userData.cell = i;
+      obj.position.copy(this.cellPosition(i));
+      this.propsGroup.add(obj);
+      this.groundProps.set(i, { sig, obj });
+    });
+
     // Water: newly connected cells fill outward from the old frontier.
     const dist = flowDistances(board);
     const now = performance.now();
@@ -170,10 +229,14 @@ export class Diorama {
     });
     for (let i = 0; i < this.flowTarget.length; i++) {
       const d = dist.get(i);
-      const next = d === undefined ? 0 : 1;
+      // The spring is always full: it is where the river starts.
+      const source = board.cells[i]?.struct === 'spring';
+      const next = d === undefined && !source ? 0 : 1;
       if (next === 1 && this.flowTarget[i] === 0) {
         this.flowStartAt[i] =
-          now + ((d! - frontier) / MOTION.flowCellsPerSecond) * 1000;
+          d === undefined
+            ? now
+            : now + ((d - frontier) / MOTION.flowCellsPerSecond) * 1000;
       }
       this.flowTarget[i] = next;
     }
@@ -201,12 +264,37 @@ export class Diorama {
       new THREE.Euler(-Math.PI / 2, 0, 0)
     );
     cells.forEach((i, k) => {
-      const p = this.cellPosition(i, this.surfaceY(i) + 0.02);
+      const p = this.cellPosition(i, this.markY(i) + 0.02);
       m.compose(p, q, new THREE.Vector3(1, 1, 1));
       h.setMatrixAt(k, m);
     });
     h.count = cells.length;
     h.instanceMatrix.needsUpdate = true;
+  }
+
+  /** Warm pulse on the pieces standing on `cells`; an empty list clears it. */
+  flagProps(cells: readonly number[]): void {
+    this.flagged.forEach((orig, mesh) => {
+      (mesh.material as THREE.Material).dispose();
+      mesh.material = orig;
+    });
+    this.flagged.clear();
+    for (const i of cells)
+      this.props.get(i)?.obj.traverse((o) => {
+        if (
+          !(o instanceof THREE.Mesh) ||
+          o.name === 'base' ||
+          o.name === 'contact' ||
+          o.parent?.name === 'foam'
+        )
+          return;
+        const orig = o.material as THREE.MeshStandardMaterial;
+        const lit = orig.clone();
+        lit.color.lerp(new THREE.Color(PALETTE.flag), 0.6);
+        lit.emissive.setHex(PALETTE.flag);
+        o.material = lit;
+        this.flagged.set(o, orig);
+      });
   }
 
   /** "Tink": a short red ring and a wobble. Consumes nothing. */
@@ -271,9 +359,8 @@ export class Diorama {
   standY(i: number): number {
     const cell = this.board?.cells[i];
     if (!cell) return 0;
-    if (cell.struct === 'block') return 0.5;
     if (cell.struct === 'bridge') return 0.165;
-    return 0;
+    return hasBase(cell) ? BASE.top : 0;
   }
 
   /** Screen position (CSS px) of a world point. */
@@ -288,7 +375,26 @@ export class Diorama {
 
   animate(ms: number, step: (t: number) => void): Promise<void> {
     return new Promise((done) => {
-      this.tweens.push({ start: performance.now(), dur: ms, step, done });
+      this.tweens.push({
+        start: performance.now(),
+        dur: ms,
+        scaled: null,
+        step,
+        done,
+      });
+    });
+  }
+
+  /** Like animate(), but runs faster or slower with `runSpeed`. */
+  animateScaled(ms: number, step: (t: number) => void): Promise<void> {
+    return new Promise((done) => {
+      this.tweens.push({
+        start: 0,
+        dur: ms,
+        scaled: { elapsed: 0 },
+        step,
+        done,
+      });
     });
   }
 
@@ -390,7 +496,12 @@ export class Diorama {
     this.lastTime = now;
 
     this.tweens = this.tweens.filter((tw) => {
-      const t = Math.min(1, (now - tw.start) / tw.dur);
+      if (tw.scaled)
+        tw.scaled.elapsed += Math.min(raw, 0.1) * 1000 * this.runSpeed;
+      const t = Math.min(
+        1,
+        (tw.scaled ? tw.scaled.elapsed : now - tw.start) / tw.dur
+      );
       tw.step(t);
       if (t >= 1) tw.done();
       return t < 1;
@@ -416,10 +527,19 @@ export class Diorama {
       const wheel = this.props.get(i)?.obj.getObjectByName('wheel');
       if (wheel) wheel.rotation.x -= dt * 1.6;
     });
+    this.props.forEach(({ obj }, i) => {
+      const foam = obj.getObjectByName('foam');
+      if (foam) foam.visible = this.spinning.has(i);
+    });
+    tickFoam(now / 1000);
     this.props.forEach(({ obj }) => {
       const bubble = obj.getObjectByName('bubble');
       if (bubble)
         bubble.position.y = 0.1 + Math.abs(Math.sin(now / 380)) * 0.05;
+    });
+    this.flagged.forEach((_, mesh) => {
+      (mesh.material as THREE.MeshStandardMaterial).emissiveIntensity =
+        0.25 + 0.2 * Math.sin(now / 260);
     });
     if (this.highlight) {
       (this.highlight.material as THREE.MeshBasicMaterial).opacity =
@@ -440,12 +560,23 @@ export class Diorama {
     });
   }
 
+  /**
+   * Height of a cell's target mark: the ground under a thin wall (so the mark
+   * lines up with the grid, with the wall standing in it), else the surface.
+   */
+  private markY(i: number): number {
+    const cell = this.board?.cells[i];
+    if (cell?.struct === 'wall') return cell.base === 'water' ? LEVEL.water : 0;
+    return this.surfaceY(i);
+  }
+
   private surfaceY(i: number): number {
     const cell = this.board?.cells[i];
     if (!cell) return 0;
-    if (cell.struct === 'block') return 0.5;
+    if (cell.struct === 'block') return LEVEL.blockTop;
     if (cell.struct === 'wall') return 0.34;
-    return cell.base === 'water' ? LEVEL.water : 0;
+    if (cell.base === 'water') return LEVEL.water;
+    return this.standY(i);
   }
 
   relayout(): void {
@@ -467,6 +598,13 @@ export class Diorama {
     this.camera.position.copy(dir);
     this.camera.lookAt(0, 0, 0);
     this.camera.updateMatrixWorld();
+    // Sun at the upper left of the screen, whatever way the board faces.
+    const a = this.azimuth;
+    this.sun.position.set(
+      -Math.cos(a) * LIGHT.sunLeft - Math.sin(a) * LIGHT.sunBack,
+      LIGHT.sunUp,
+      Math.sin(a) * LIGHT.sunLeft - Math.cos(a) * LIGHT.sunBack
+    );
 
     const view = this.camera.matrixWorldInverse;
     let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity; // prettier-ignore
@@ -553,6 +691,51 @@ function firstTurn(
 
 const isWater = (c: Cell | undefined) => c?.base === 'water';
 
+/** Whether a cell shows a full-cell base (same rule as props.baseKind). */
+function hasBase(cell: Cell): boolean {
+  if (cell.base === 'water') return false;
+  const kind = cell.struct ?? (cell.ground === 'reeds' ? 'reeds' : null);
+  if (!kind) return false;
+  return (
+    baseKind({ kind, carved: false, onWater: false, turn: 0, who: null, seed: 0 }) !==
+    null
+  );
+}
+
+const BUILDINGS: ReadonlySet<string> = new Set(['house', 'home', 'bakery']);
+
+/**
+ * Neighbouring buildings face one way, so they read as one row or block. A
+ * straight row faces across its length; any group faces the side where most of
+ * its members see a street or the river. A lone building faces open ground.
+ */
+function buildingTurn(board: Board, i: number): number {
+  const n = board.size;
+  const group = [i];
+  for (let k = 0; k < group.length; k++)
+    for (const m of neighbors(n, group[k]!)) {
+      const s = board.cells[m]?.struct;
+      if (s && BUILDINGS.has(s) && !group.includes(m)) group.push(m);
+    }
+  if (group.length === 1) return firstTurn(board, i, walkable);
+  const rows = new Set(group.map((m) => Math.floor(m / n)));
+  const cols = new Set(group.map((m) => m % n));
+  const dirs =
+    rows.size === 1 ? [0, 2] : cols.size === 1 ? [1, 3] : [0, 1, 3, 2];
+  const open = (c: Cell | undefined) =>
+    c !== undefined && (walkable(c) || c.base === 'water');
+  let best = dirs[0]!;
+  let bestScore = -1;
+  for (const d of dirs) {
+    const score = group.filter((m) => open(toward(board, m, d))).length;
+    if (score > bestScore) {
+      best = d;
+      bestScore = score;
+    }
+  }
+  return best;
+}
+
 /** How a prop sits on its cell, derived from its neighbours. */
 function specFor(board: Board, i: number, cell: Cell): PropSpec {
   const alongX = isWater(toward(board, i, 1)) || isWater(toward(board, i, 3));
@@ -561,11 +744,19 @@ function specFor(board: Board, i: number, cell: Cell): PropSpec {
   let turn = 0;
   switch (cell.struct) {
     case 'bridge':
-      turn = alongX && !alongZ ? 1 : 0;
+      // The deck model runs along x; a 'col' bridge joins the cells above and below.
+      turn = cell.span === 'col' ? 1 : 0;
       break;
-    case 'block':
-      turn = alongZ && !alongX ? 1 : 0;
+    case 'block': {
+      // The opening model runs along x. On water it follows the river; on
+      // meadow it crosses the wall or hedge line the building stands in.
+      const line = (c: Cell | undefined) =>
+        c?.struct === 'wall' || c?.struct === 'block' || c?.struct === 'tree';
+      if (cell.base === 'water') turn = alongZ && !alongX ? 1 : 0;
+      else if (line(toward(board, i, 1)) || line(toward(board, i, 3))) turn = 1;
+      else turn = 0;
       break;
+    }
     case 'wall': {
       const wallX =
         toward(board, i, 1)?.struct === 'wall' ||
@@ -595,7 +786,7 @@ function specFor(board: Board, i: number, cell: Cell): PropSpec {
     case 'house':
     case 'home':
     case 'bakery':
-      turn = firstTurn(board, i, walkable);
+      turn = buildingTurn(board, i);
       break;
     default:
       turn = 0;

@@ -1,13 +1,26 @@
-// Clay props built from a few rounded primitives and one material family.
-// Origin: cell centre at ground level. +z is the "front" before rotation.
+// Props: chunky, hand-made shapes for the toy-village look of the render target
+// (docs/art/render-target.png). Origin: cell centre at ground level. +z is the
+// "front" before rotation. Each prop is baked into one mesh per material, so
+// rich shapes stay cheap in draw calls.
 
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import type { StructKind } from '../../shared/engine.ts';
-import { ACTOR, LEVEL, PALETTE } from './look.ts';
+import {
+  mergeGeometries,
+  mergeVertices,
+} from 'three/addons/utils/BufferGeometryUtils.js';
+import type { Ground, StructKind } from '../../shared/engine.ts';
+import { ACTOR, BASE, LEVEL, PALETTE } from './look.ts';
+import {
+  foamFade,
+  random,
+  surface,
+  type BaseKind,
+  type SurfaceKind,
+} from './surfaces.ts';
 
 export type PropSpec = {
-  kind: StructKind;
+  kind: StructKind | Ground;
   carved: boolean;
   onWater: boolean;
   /** Rotation around y, in quarter turns. */
@@ -19,7 +32,28 @@ export type PropSpec = {
 export const propSignature = (s: PropSpec) =>
   `${s.kind}|${s.carved ? 1 : 0}|${s.onWater ? 1 : 0}|${s.turn}|${s.who ?? ''}`;
 
+/** Shape constants that tune the look, grouped by object. */
+const SHAPE = {
+  /** Toy cottage: walls fill about 70% of the cell and stand as high as wide. */
+  cottage: { w: 0.7, h: 0.56, d: 0.6, rise: 0.27, overhang: 0.06 },
+  bakery: { w: 0.76, h: 0.54, d: 0.64, rise: 0.28, overhang: 0.12 },
+  mill: { w: 0.66, h: 0.58, d: 0.58, rise: 0.22, overhang: 0.06 },
+  wheel: { radius: 0.34, width: 0.11, paddles: 10, y: 0.08, z: 0.62 },
+  wall: { thick: 0.23, top: 0.38, courses: 4, opening: 0.34, archTop: 0.64 },
+  /** Soft plaster body: rounded edges, a slight taper, gentle hand-made waves. */
+  body: { radius: 0.07, taper: 0.04, wave: 0.008 },
+  /** Chunky roof: a thick slab under rows of soft, overlapping tiles. */
+  roof: { slab: 0.07, tile: 0.18, tileThick: 0.065, lift: 0.004, kick: 0.1, ridge: 0.06 },
+  thatch: { thick: 0.15, roll: 0.085, ridge: 0.1, wave: 0.014 },
+  door: { w: 0.19, h: 0.31 },
+  /** Home: a little bigger than a plain house, so it reads as someone's. */
+  homeScale: 1.05,
+} as const;
+
+// ---------------------------------------------------------------- materials
+
 const materials = new Map<number, THREE.MeshStandardMaterial>();
+const textured = new Map<string, THREE.MeshStandardMaterial>();
 const geometries = new Map<string, THREE.BufferGeometry>();
 
 export function clay(color: number): THREE.MeshStandardMaterial {
@@ -31,6 +65,31 @@ export function clay(color: number): THREE.MeshStandardMaterial {
       metalness: 0,
     });
     materials.set(color, m);
+    joinFamily(m, 'clay');
+  }
+  return m;
+}
+
+/** A painted surface (surfaces.ts), optionally tinted. */
+function painted(
+  kind: SurfaceKind,
+  tint = 0xffffff,
+  bump = 1.4
+): THREE.MeshStandardMaterial {
+  const key = `${kind}|${tint}`;
+  let m = textured.get(key);
+  if (!m) {
+    const s = surface(kind);
+    m = new THREE.MeshStandardMaterial({
+      color: tint,
+      map: s.map,
+      bumpMap: s.bump,
+      bumpScale: bump,
+      roughness: 0.9,
+      metalness: 0,
+    });
+    textured.set(key, m);
+    joinFamily(m, `${kind}|${bump}`);
   }
   return m;
 }
@@ -47,34 +106,195 @@ function geo(
   return g;
 }
 
-const rbox = (w: number, h: number, d: number, r = 0.05) =>
-  geo(`rb${w},${h},${d},${r}`, () => new RoundedBoxGeometry(w, h, d, 3, r));
+/** Rounded box; small parts get fewer bevel segments (phones count triangles). */
+const rbox = (w: number, h: number, d: number, r = 0.05) => {
+  const seg = Math.max(w, h, d) < 0.3 ? 1 : 2;
+  return geo(
+    `rb${w},${h},${d},${r},${seg}`,
+    () => new RoundedBoxGeometry(w, h, d, seg, r)
+  );
+};
 const blob = (r: number) =>
-  geo(`blob${r}`, () => new THREE.IcosahedronGeometry(r, 2));
+  geo(`blob${r}`, () => new THREE.IcosahedronGeometry(r, r < 0.05 ? 1 : 2));
 const cyl = (rt: number, rb: number, h: number, seg = 14) =>
   geo(
     `cy${rt},${rb},${h},${seg}`,
     () => new THREE.CylinderGeometry(rt, rb, h, seg)
   );
-const cone = (r: number, h: number, seg = 14) =>
-  geo(`co${r},${h},${seg}`, () => new THREE.ConeGeometry(r, h, seg));
-/** Triangular prism along x with the ridge on top (a gable roof). */
-const prism = (r: number, len: number) =>
-  geo(`pr${r},${len}`, () => {
-    const g = new THREE.CylinderGeometry(r, r, len, 3, 1, false, Math.PI / 2);
+const torus = (r: number, tube: number) =>
+  geo(`to${r},${tube}`, () => new THREE.TorusGeometry(r, tube, 8, 28));
+/** Triangular prism along x with the ridge on top, unit circumradius. */
+const prism = (len: number) =>
+  geo(`pr${len}`, () => {
+    const g = new THREE.CylinderGeometry(1, 1, len, 3, 1, false, Math.PI / 2);
     g.rotateZ(Math.PI / 2);
     return g;
   });
 
+/** Soft, lumpy ball: a hand-pressed shape, smooth-shaded. */
+const lumpy = (r: number, variant: number, amp = 0.12) =>
+  geo(`lu${r},${variant},${amp}`, () => {
+    const base = new THREE.IcosahedronGeometry(r, r > 0.2 ? 3 : 2);
+    base.deleteAttribute('normal');
+    base.deleteAttribute('uv');
+    const g = mergeVertices(base);
+    const p = g.getAttribute('position') as THREE.BufferAttribute;
+    const v = new THREE.Vector3();
+    const k = variant * 1.7 + 0.3;
+    for (let i = 0; i < p.count; i++) {
+      v.fromBufferAttribute(p, i).normalize();
+      const n =
+        Math.sin(v.x * 3.1 + k) * Math.sin(v.y * 2.7 + k * 1.3) +
+        0.6 * Math.sin(v.z * 4.3 - k) * Math.sin(v.x * 3.7 + k * 0.7);
+      v.multiplyScalar(r * (1 + amp * n));
+      p.setXYZ(i, v.x, v.y, v.z);
+    }
+    const uv = new Float32Array(p.count * 2);
+    // Planar projection with no seam; about 3 texture repeats per cell.
+    for (let i = 0; i < p.count; i++) {
+      v.fromBufferAttribute(p, i);
+      uv[i * 2] = (v.x + v.z * 0.6) * 3;
+      uv[i * 2 + 1] = (v.y + v.z * 0.4) * 3;
+    }
+    g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    g.computeVertexNormals();
+    return g;
+  });
+
+/** Arched door or window outline, extruded with a soft bevel. */
+const arch = (w: number, h: number, depth: number) =>
+  geo(`ar${w},${h},${depth}`, () => {
+    const s = new THREE.Shape();
+    const r = w / 2;
+    s.moveTo(-r, 0);
+    s.lineTo(-r, h - r);
+    s.absarc(0, h - r, r, Math.PI, 0, true);
+    s.lineTo(r, 0);
+    s.closePath();
+    const g = new THREE.ExtrudeGeometry(s, {
+      depth,
+      bevelEnabled: true,
+      bevelThickness: 0.006,
+      bevelSize: 0.006,
+      bevelSegments: 1,
+      curveSegments: 6,
+    });
+    return g;
+  });
+
+/** Arched frame (an upside-down U): outer and inner arch, open at the foot. */
+const archFrame = (wo: number, ho: number, wi: number, hi: number, depth: number) =>
+  geo(`af${wo},${ho},${wi},${hi},${depth}`, () => {
+    const s = new THREE.Shape();
+    const ro = wo / 2;
+    const ri = wi / 2;
+    s.moveTo(-ro, 0);
+    s.lineTo(-ro, ho - ro);
+    s.absarc(0, ho - ro, ro, Math.PI, 0, true);
+    s.lineTo(ro, 0);
+    s.lineTo(ri, 0);
+    s.lineTo(ri, hi - ri);
+    s.absarc(0, hi - ri, ri, 0, Math.PI, false);
+    s.lineTo(-ri, 0);
+    s.closePath();
+    return new THREE.ExtrudeGeometry(s, {
+      depth,
+      bevelEnabled: true,
+      bevelThickness: 0.008,
+      bevelSize: 0.007,
+      bevelSegments: 1,
+      curveSegments: 6,
+    });
+  });
+
+/** Capsule lying along y (rotate it); `len` is the full length with the caps. */
+const capsule = (r: number, len: number) =>
+  geo(`ca${r},${len}`, () => new THREE.CapsuleGeometry(r, Math.max(0.001, len - 2 * r), 4, 14));
+
+/**
+ * Soft box: really rounded edges plus inner vertices on every face, so it can
+ * taper and wave gently like hand-pressed clay. `uv` 'wall' runs u around the
+ * sides and v up; 'slab' runs u along x and v along z (roof slabs).
+ */
+const softBox = (
+  w: number,
+  h: number,
+  d: number,
+  r: number,
+  o: { taper?: number; wave?: number; variant?: number; uv?: 'wall' | 'slab' } = {}
+) => {
+  const { taper = 0, wave = 0, variant = 0, uv = 'wall' } = o;
+  return geo(`sb${w},${h},${d},${r},${taper},${wave},${variant},${uv}`, () => {
+    const N = 10; // segments per axis
+    const E = 3; // of which this many on each side form the rounded edge
+    const box = new THREE.BoxGeometry(1, 1, 1, N, N, N);
+    box.deleteAttribute('normal');
+    box.deleteAttribute('uv');
+    const g = mergeVertices(box);
+    const p = g.getAttribute('position') as THREE.BufferAttribute;
+    const half = [w / 2, h / 2, d / 2] as const;
+    // Unit grid coordinate -> size, with E segments packed into the bevel.
+    const spread = (u: number, hf: number) => {
+      const k = (u + 0.5) * N;
+      if (k <= E) return -hf + r * (k / E);
+      if (k >= N - E) return hf - r * ((N - k) / E);
+      return -hf + r + ((k - E) / (N - 2 * E)) * 2 * (hf - r);
+    };
+    const v = new THREE.Vector3();
+    const q = new THREE.Vector3();
+    const ph = variant * 2.3 + 0.7;
+    const face = (c: number, hf: number) => Math.pow(Math.min(1, Math.abs(c) / hf), 6);
+    for (let i = 0; i < p.count; i++) {
+      v.fromBufferAttribute(p, i);
+      v.set(spread(v.x, half[0]), spread(v.y, half[1]), spread(v.z, half[2]));
+      q.set(
+        THREE.MathUtils.clamp(v.x, r - half[0], half[0] - r),
+        THREE.MathUtils.clamp(v.y, r - half[1], half[1] - r),
+        THREE.MathUtils.clamp(v.z, r - half[2], half[2] - r)
+      );
+      v.sub(q);
+      if (v.lengthSq() > 1e-12) v.setLength(r);
+      v.add(q);
+      // Waves: each face moves along its own normal, by low, soft sines.
+      const wx = Math.sin(v.y * 9 + ph) * Math.sin(v.z * 8 - ph * 1.3);
+      const wy = Math.sin(v.x * 7 - ph) * Math.sin(v.z * 9 + ph * 0.7);
+      const wz = Math.sin(v.y * 8 - ph * 0.6) * Math.sin(v.x * 9 + ph);
+      v.x += Math.sign(v.x) * wave * wx * face(v.x, half[0]);
+      v.y += Math.sign(v.y) * wave * wy * face(v.y, half[1]);
+      v.z += Math.sign(v.z) * wave * wz * face(v.z, half[2]);
+      const t = (v.y + half[1]) / h; // 0 at the foot, 1 at the top
+      v.x *= 1 - taper * t;
+      v.z *= 1 - taper * t;
+      p.setXYZ(i, v.x, v.y, v.z);
+    }
+    const uvs = new Float32Array(p.count * 2);
+    for (let i = 0; i < p.count; i++) {
+      v.fromBufferAttribute(p, i);
+      if (uv === 'wall') {
+        uvs[i * 2] = (v.x + v.z) * 1.5;
+        uvs[i * 2 + 1] = v.y * 1.5;
+      } else {
+        uvs[i * 2] = v.x * 1.2;
+        uvs[i * 2 + 1] = (v.z + v.y * 0.5) * 1.2;
+      }
+    }
+    g.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+    g.computeVertexNormals();
+    return g;
+  });
+};
+
+type Mat = number | THREE.Material;
+
 function part(
   g: THREE.BufferGeometry,
-  color: number,
+  mat: Mat,
   x: number,
   y: number,
   z: number,
   rot?: [number, number, number]
 ): THREE.Mesh {
-  const m = new THREE.Mesh(g, clay(color));
+  const m = new THREE.Mesh(g, typeof mat === 'number' ? clay(mat) : mat);
   m.position.set(x, y, z);
   if (rot) m.rotation.set(rot[0], rot[1], rot[2]);
   m.castShadow = true;
@@ -88,172 +308,894 @@ function group(...children: THREE.Object3D[]): THREE.Group {
   return g;
 }
 
-function cracks(w: number, h: number, d: number): THREE.Object3D[] {
-  // Visible crack marks say "the pickaxe works here".
-  const line = rbox(0.022, h * 0.42, 0.012, 0.005);
+/**
+ * Merges all unnamed meshes under `root` into one mesh per material. Named
+ * direct children (a turning wheel, a contact shadow) stay as they are.
+ */
+function bake(root: THREE.Object3D): THREE.Group {
+  root.updateMatrixWorld(true);
+  const out = new THREE.Group();
+  const buckets = new Map<THREE.Material, THREE.BufferGeometry[]>();
+  const tint = new THREE.Color();
+  const keep: THREE.Object3D[] = [];
+  const visit = (o: THREE.Object3D) => {
+    for (const c of o.children) {
+      if (c.name) {
+        keep.push(c);
+        continue;
+      }
+      if (c instanceof THREE.Mesh) {
+        const src = c.geometry as THREE.BufferGeometry;
+        const g = src.index ? src.toNonIndexed() : src.clone();
+        for (const k of Object.keys(g.attributes))
+          if (k !== 'position' && k !== 'normal' && k !== 'uv' && k !== 'color')
+            g.deleteAttribute(k);
+        if (!g.getAttribute('uv'))
+          g.setAttribute(
+            'uv',
+            new THREE.BufferAttribute(
+              new Float32Array(g.getAttribute('position').count * 2),
+              2
+            )
+          );
+        g.clearGroups();
+        g.applyMatrix4(c.matrixWorld);
+        let mat = c.material as THREE.MeshStandardMaterial;
+        // Parts that differ only by tint share one vertex-coloured material
+        // (plain clay, or one painted surface): one draw per family.
+        const fam = family(mat);
+        if (fam !== mat) {
+          tint.copy(mat.color);
+          const n = g.getAttribute('position').count;
+          const col = new Float32Array(n * 3);
+          for (let i = 0; i < n; i++) col.set([tint.r, tint.g, tint.b], i * 3);
+          g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+          mat = fam;
+        }
+        const list = buckets.get(mat) ?? [];
+        list.push(g);
+        buckets.set(mat, list);
+      }
+      visit(c);
+    }
+  };
+  visit(root);
+  buckets.forEach((geos, mat) => {
+    const merged = mergeGeometries(geos);
+    geos.forEach((g) => g.dispose());
+    if (!merged) return;
+    const m = new THREE.Mesh(merged, mat);
+    m.castShadow = true;
+    m.receiveShadow = true;
+    out.add(m);
+  });
+  out.updateMatrixWorld(true);
+  for (const k of keep) out.attach(k);
+  return out;
+}
+
+const jitter = (rnd: () => number, a: number) => (rnd() - 0.5) * 2 * a;
+
+/** Source material -> its shared vertex-coloured family material. */
+const families = new Map<THREE.Material, THREE.MeshStandardMaterial>();
+const familyByKey = new Map<string, THREE.MeshStandardMaterial>();
+
+/** Registers a tintable material under a family key (map + surface). */
+function joinFamily(m: THREE.MeshStandardMaterial, key: string): void {
+  let f = familyByKey.get(key);
+  if (!f) {
+    f = m.clone();
+    f.color.setHex(0xffffff);
+    f.vertexColors = true;
+    familyByKey.set(key, f);
+  }
+  families.set(m, f);
+}
+
+const family = (m: THREE.MeshStandardMaterial) => families.get(m) ?? m;
+
+// ---------------------------------------------------------------- roofs
+
+/** A point on a roof slope: `d` down the slope from the ridge, `up` off it. */
+function onSlope(
+  s: 1 | -1,
+  a: number,
+  ridgeY: number,
+  d: number,
+  up: number
+): [number, number] {
   return [
-    part(line, PALETTE.crack, -w * 0.12, h * 0.55, d / 2 + 0.004, [0, 0, 0.5]),
-    part(line, PALETTE.crack, w * 0.02, h * 0.38, d / 2 + 0.004, [0, 0, -0.45]),
+    ridgeY - d * Math.sin(a) + up * Math.cos(a),
+    s * (d * Math.cos(a) + up * Math.sin(a)),
   ];
 }
 
-function house(roof: number, scale = 1): THREE.Group {
-  const g = group(
-    part(rbox(0.52, 0.36, 0.46, 0.06), PALETTE.cream, 0, 0.18, 0),
-    part(prism(0.36, 0.62), roof, 0, 0.54, 0, [0, 0, 0]),
-    part(rbox(0.11, 0.17, 0.03, 0.02), PALETTE.woodDark, 0.08, 0.09, 0.235),
-    part(rbox(0.09, 0.08, 0.02, 0.015), PALETTE.gold, -0.12, 0.2, 0.235)
-  );
-  g.scale.setScalar(scale);
-  return g;
-}
-
-function tree(seed: number, big = false): THREE.Group {
-  const s = big ? 1.35 : 1;
-  const tilt = (seed % 7) * 0.05 - 0.15;
-  const g = group(
-    part(cyl(0.045 * s, 0.065 * s, 0.24 * s, 8), PALETTE.trunk, 0, 0.12 * s, 0),
-    part(blob(0.23 * s), big ? PALETTE.leafDark : PALETTE.leaf, 0, 0.38 * s, 0),
-    part(blob(0.15 * s), PALETTE.leafDark, 0.09 * s, 0.53 * s, -0.04 * s)
-  );
-  if (big)
-    g.add(part(blob(0.16 * s), PALETTE.leaf, -0.13 * s, 0.47 * s, 0.07 * s));
-  g.rotation.set(tilt * 0.3, seed * 1.3, tilt * 0.2);
-  return g;
-}
-
-function mill(big = false): THREE.Group {
-  const wheel = new THREE.Group();
-  wheel.name = 'wheel';
-  const disc = part(cyl(0.2, 0.2, 0.05, 16), PALETTE.wood, 0, 0, 0, [
-    0,
-    0,
-    Math.PI / 2,
-  ]);
-  wheel.add(disc);
-  for (let k = 0; k < 6; k++) {
-    const a = (k / 6) * Math.PI * 2;
-    wheel.add(
+/**
+ * Chunky gable roof, ridge along x: a thick slab per slope (its edge shows at
+ * the eaves and the gable ends), rows of soft overlapping tiles on top, and a
+ * rounded ridge. `len` is the ridge length, `half` the reach from ridge to
+ * eave, `rise` the height of the slab's underside.
+ */
+function tileRoof(
+  len: number,
+  half: number,
+  rise: number,
+  ridgeY: number,
+  rnd: () => number
+): THREE.Group {
+  const R = SHAPE.roof;
+  const g = new THREE.Group();
+  const slope = Math.hypot(half, rise);
+  const a = Math.atan2(rise, half);
+  const rows = Math.max(3, Math.round(slope / R.tile));
+  const cols = Math.max(4, Math.round(len / R.tile));
+  const tw = len / cols;
+  const rowLen = slope / rows;
+  const tones = [PALETTE.roof, 0xd0663f, 0xe27c52, 0xc95f3a];
+  for (const s of [1, -1] as const) {
+    const [sy, sz] = onSlope(s, a, ridgeY, slope / 2, R.slab / 2);
+    g.add(
       part(
-        rbox(0.09, 0.07, 0.14, 0.015),
-        PALETTE.woodDark,
+        softBox(+(len + 0.02).toFixed(3), R.slab, +(slope + 0.02).toFixed(3), 0.03, { uv: 'slab' }),
+        0xb85433,
         0,
-        Math.sin(a) * 0.2,
-        Math.cos(a) * 0.2,
+        sy,
+        sz,
+        [s * a, 0, 0]
+      )
+    );
+    for (let r = 0; r < rows; r++) {
+      const d = (r + 0.58) * rowLen; // from the ridge, down the slope
+      const [y, z] = onSlope(s, a, ridgeY, d, R.slab + R.tileThick / 2 + R.lift);
+      const off = (r % 2) * tw * 0.5;
+      for (let k = -1; k <= cols; k++) {
+        const x = -len / 2 + tw / 2 + k * tw + off;
+        if (x < -len / 2 + tw * 0.3 || x > len / 2 - tw * 0.3) continue;
+        const w = Math.round(tw * (0.95 + jitter(rnd, 0.03)) * 200) / 200;
+        g.add(
+          part(
+            rbox(w, R.tileThick, +(rowLen * 1.3).toFixed(3), 0.028),
+            tones[Math.floor(rnd() * tones.length)]!,
+            x,
+            y,
+            z,
+            [s * (a + R.kick) + jitter(rnd, 0.03), jitter(rnd, 0.05), 0]
+          )
+        );
+      }
+    }
+  }
+  // Rounded ridge of capping tiles, a little proud of the slabs.
+  const caps = Math.max(4, Math.round(len / 0.15));
+  const cy = ridgeY + R.slab / Math.cos(a) + 0.012;
+  for (let k = 0; k < caps; k++) {
+    const x = -len / 2 + (k + 0.5) * (len / caps);
+    g.add(
+      part(
+        cyl(R.ridge * 0.92, R.ridge, +(len / caps - 0.006).toFixed(3), 12),
+        0xc85e38,
+        x,
+        cy,
+        0,
+        [0, 0, (k % 2 ? 1 : -1) * Math.PI / 2]
+      )
+    );
+  }
+  for (const sx of [-1, 1]) g.add(part(blob(R.ridge * 0.98), 0xc85e38, (sx * len) / 2, cy, 0));
+  return g;
+}
+
+/** Thick, puffy honey thatch: soft slabs, rolled eaves and a fat rolled ridge. */
+function thatchRoof(
+  len: number,
+  half: number,
+  rise: number,
+  ridgeY: number
+): THREE.Group {
+  const T = SHAPE.thatch;
+  const g = new THREE.Group();
+  const slope = Math.hypot(half, rise);
+  const a = Math.atan2(rise, half);
+  const mat = painted('thatch', 0xffffff, 2.4);
+  for (const s of [1, -1] as const) {
+    const [y, z] = onSlope(s, a, ridgeY, slope / 2 + 0.02, T.thick / 2 - 0.015);
+    g.add(
+      part(
+        softBox(+(len + 0.1).toFixed(3), T.thick, +(slope + 0.06).toFixed(3), T.thick * 0.45, {
+          wave: T.wave,
+          variant: s > 0 ? 1 : 2,
+          uv: 'slab',
+        }),
+        mat,
+        0,
+        y,
+        z,
+        [s * a, 0, 0]
+      )
+    );
+    // Rolled eave: the thatch hangs over the walls.
+    const [ey, ez] = onSlope(s, a, ridgeY, slope + 0.035, T.thick * 0.4);
+    g.add(part(capsule(T.roll, len + 0.06), mat, 0, ey, ez, [0, 0, Math.PI / 2]));
+  }
+  g.add(part(capsule(T.ridge, len + 0.02), mat, 0, ridgeY + T.thick * 0.85, 0, [0, 0, Math.PI / 2]));
+  return g;
+}
+
+// ---------------------------------------------------------------- buildings
+
+/**
+ * Arched plank door, set back inside a deep stone frame on the +z face at
+ * `z`, with a step in front.
+ */
+function door(x: number, z: number, w: number = SHAPE.door.w, h: number = SHAPE.door.h): THREE.Object3D[] {
+  const out = [
+    part(arch(w + 0.004, h + 0.002, 0.004), 0x3e2a1c, x, 0, z),
+    part(arch(w - 0.012, h - 0.008, 0.012), PALETTE.wood, x, 0.002, z + 0.004),
+    part(archFrame(w + 0.07, h + 0.04, w, h, 0.034), PALETTE.stoneDark, x, 0, z),
+    part(rbox(+(w + 0.1).toFixed(3), 0.03, 0.07, 0.012), PALETTE.stoneDark, x, 0.015, z + 0.035),
+  ];
+  for (const dx of [-w / 4, 0, w / 4])
+    out.push(part(rbox(0.006, +(h * 0.72).toFixed(3), 0.006, 0.002), PALETTE.woodDark, x + dx, h * 0.38, z + 0.021));
+  out.push(part(blob(0.014), 0x4a3424, x + w * 0.28, h * 0.45, z + 0.026));
+  return out;
+}
+
+/** Small, deep-set arched window with a cross bar and a sill; `y` is its centre. */
+function window_(x: number, y: number, z: number, rotY = 0): THREE.Object3D {
+  const W = 0.085;
+  const H = 0.115;
+  const g = group(
+    part(arch(W + 0.004, H, 0.004), 0x4a3324, 0, 0, 0),
+    part(rbox(0.007, +(H * 0.85).toFixed(3), 0.01, 0.002), PALETTE.wood, 0, H * 0.43, 0.006),
+    part(rbox(+(W * 0.95).toFixed(3), 0.007, 0.01, 0.002), PALETTE.wood, 0, H * 0.5, 0.006),
+    part(archFrame(W + 0.05, H + 0.03, W, H, 0.03), PALETTE.wood, 0, 0, 0),
+    part(rbox(W + 0.07, 0.026, 0.06, 0.01), PALETTE.wood, 0, -0.006, 0.02)
+  );
+  g.position.set(x, y - H / 2, z);
+  g.rotation.y = rotY;
+  return g;
+}
+
+/** Big plaster chimney from the wall top `from` to `top`, with a brick cap. */
+function chimney(x: number, z: number, from: number, top: number): THREE.Object3D[] {
+  const h = +(top - from).toFixed(3);
+  return [
+    part(rbox(0.15, h, 0.15, 0.04), painted('plaster', 0xf0e0c4), x, from + h / 2, z),
+    part(rbox(0.19, 0.065, 0.19, 0.024), 0xc4593a, x, top, z),
+    part(rbox(0.09, 0.02, 0.09, 0.008), 0x4a3020, x, top + 0.03, z),
+  ];
+}
+
+/**
+ * Cream plaster cottage, toy-like: the gable end faces front (+z) with the
+ * door under it, like the target's cottages; tiles or thatch on top.
+ */
+function cottage(
+  dims: { w: number; h: number; d: number; rise: number; overhang: number },
+  roof: 'tile' | 'thatch',
+  seed: number
+): THREE.Group {
+  const rnd = random(seed * 31 + 7);
+  const { w, h, d, rise, overhang } = dims;
+  const B = SHAPE.body;
+  const plaster = painted('plaster', 0xffffff, 1.2);
+  const front = d / 2 + 0.004;
+  const gableW = +(w * (1 - B.taper) - 0.02).toFixed(3);
+  const gableD = +(d * (1 - B.taper) - 0.02).toFixed(3);
+  const g = group(
+    part(
+      softBox(w, h, d, B.radius, { taper: B.taper, wave: B.wave, variant: seed % 4 }),
+      plaster,
+      0,
+      h / 2,
+      0
+    ),
+    // Gable ends front and back: a prism under the roof, ridge along z.
+    (() => {
+      const m = part(prism(gableD), plaster, 0, h + rise / 3 - 0.01, 0, [0, Math.PI / 2, 0]);
+      m.scale.set(1, rise / 1.5, gableW / Math.sqrt(3));
+      return m;
+    })(),
+    // Stone plinth peeking out at the foot of the walls.
+    part(rbox(+(w + 0.03).toFixed(3), 0.06, +(d + 0.03).toFixed(3), 0.025), PALETTE.stoneDark, 0, 0.03, 0),
+    ...door(w * 0.14, front),
+    window_(-w * 0.23, h * 0.58, front),
+    window_(0, h + rise * 0.3, gableD / 2 + 0.004),
+    window_(w / 2 + 0.004, h * 0.55, 0, Math.PI / 2),
+    window_(-w / 2 - 0.004, h * 0.55, 0, -Math.PI / 2)
+  );
+  const ridgeY = h + rise;
+  const half = w / 2 + overhang;
+  const len = d + overhang * 2;
+  const roofRise = rise + (overhang * rise) / (w / 2);
+  const top = roof === 'tile' ? tileRoof(len, half, roofRise, ridgeY, rnd) : thatchRoof(len, half, roofRise, ridgeY);
+  top.rotation.y = Math.PI / 2;
+  g.add(top);
+  g.add(...chimney(-w * 0.2, -d * 0.24, h, ridgeY + 0.16));
+  return g;
+}
+
+function house(seed: number): THREE.Group {
+  return cottage(SHAPE.cottage, 'tile', seed);
+}
+
+function home(seed: number, who: string | null): THREE.Group {
+  const g = cottage(SHAPE.cottage, 'tile', seed);
+  g.scale.setScalar(SHAPE.homeScale);
+  return group(g, flag(whoColor(who)));
+}
+
+/** Bakery: a broader cottage, puffy honey thatch, a hanging wooden sign. */
+function bakery(seed: number): THREE.Group {
+  const b = SHAPE.bakery;
+  const g = cottage(b, 'thatch', seed);
+  // Sign on a bracket from the front-left corner (no letters: a loaf).
+  const sx = -b.w / 2 - 0.03;
+  const sz = b.d / 2 + 0.02;
+  g.add(
+    part(rbox(0.025, 0.025, 0.22, 0.008), PALETTE.woodDark, sx, b.h * 0.92, sz + 0.09),
+    part(rbox(0.015, 0.06, 0.015, 0.004), PALETTE.woodDark, sx, b.h * 0.85, sz + 0.17),
+    part(rbox(0.024, 0.13, 0.17, 0.02), PALETTE.wood, sx, b.h * 0.73, sz + 0.14),
+    (() => {
+      const loaf = part(blob(0.045), PALETTE.gold, sx - 0.016, b.h * 0.73, sz + 0.14);
+      loaf.scale.set(0.5, 0.7, 1.2);
+      return loaf;
+    })()
+  );
+  return g;
+}
+
+function flag(color: number): THREE.Group {
+  return group(
+    part(cyl(0.012, 0.014, 0.5, 6), PALETTE.woodDark, -0.44, 0.25, 0.42),
+    part(blob(0.02), PALETTE.gold, -0.44, 0.51, 0.42),
+    part(rbox(0.14, 0.09, 0.012, 0.012), color, -0.36, 0.45, 0.42)
+  );
+}
+
+// ---------------------------------------------------------------- mill
+
+function waterWheel(): THREE.Group {
+  const { radius: R, width: W, paddles } = SHAPE.wheel;
+  const parts: THREE.Object3D[] = [];
+  // Built in the yz plane; it turns around x.
+  for (const x of [-W / 2, W / 2]) {
+    parts.push(part(torus(R * 0.93, 0.024), PALETTE.wood, x, 0, 0, [0, Math.PI / 2, 0]));
+    parts.push(part(torus(R * 0.45, 0.017), PALETTE.woodDark, x, 0, 0, [0, Math.PI / 2, 0]));
+    for (let k = 0; k < 4; k++) {
+      const a = (k / 4) * Math.PI;
+      parts.push(part(rbox(0.024, +(R * 1.9).toFixed(3), 0.032, 0.008), PALETTE.wood, x, 0, 0, [a, 0, 0]));
+    }
+  }
+  for (let k = 0; k < paddles; k++) {
+    const a = (k / paddles) * Math.PI * 2;
+    parts.push(
+      part(
+        rbox(W + 0.03, 0.1, 0.024, 0.008),
+        k % 2 ? PALETTE.wood : 0xb5743f,
+        0,
+        Math.sin(a) * R,
+        Math.cos(a) * R,
         [a, 0, 0]
       )
     );
   }
-  // The mount turns the axle toward the water (+z); the wheel spins on x.
-  const mount = group(wheel);
-  mount.position.set(0, 0.06, 0.3);
-  mount.rotation.y = Math.PI / 2;
-  const g = group(
-    part(cyl(0.17, 0.21, 0.5), PALETTE.stone, 0, 0.25, 0),
-    part(cone(0.25, 0.26), PALETTE.roof, 0, 0.63, 0),
-    part(rbox(0.09, 0.14, 0.03, 0.02), PALETTE.woodDark, 0, 0.08, -0.2),
-    mount
-  );
-  g.scale.setScalar(big ? 1.12 : 1);
-  return g;
+  parts.push(part(cyl(0.05, 0.05, W + 0.08, 12), PALETTE.woodDark, 0, 0, 0, [0, 0, Math.PI / 2]));
+  const wheel = bake(group(...parts));
+  wheel.name = 'wheel';
+  return wheel;
 }
 
-function bridge(): THREE.Group {
-  const deck = group(
-    part(rbox(0.5, 0.07, 0.4, 0.03), PALETTE.wood, 0, 0.13, 0),
+/**
+ * Mill walls of real dry stones, like the field walls: four faces of coursed
+ * blocks around a dark core that shows through the joints.
+ */
+function millWalls(w: number, h: number, d: number, rnd: () => number): THREE.Object3D[] {
+  const thick = 0.075;
+  const rows = 4;
+  const rh = h / rows;
+  const out: THREE.Object3D[] = [
+    part(rbox(+(w - 0.06).toFixed(3), h, +(d - 0.06).toFixed(3), 0.03), STONE.mortar, 0, h / 2, 0),
+  ];
+  const face = (len: number, x: number, z: number, rotY: number, bond: number) => {
+    const stones: THREE.Object3D[] = [];
+    for (let r = 0; r < rows; r++)
+      course(-len / 2, len / 2, r * rh, rh, thick, rnd, stones, (r + bond) % 2 ? 0.07 + rnd() * 0.05 : 0);
+    const f = group(...stones);
+    f.position.set(x, 0, z);
+    f.rotation.y = rotY;
+    out.push(f);
+  };
+  face(w, 0, d / 2 - thick / 2, 0, 0);
+  face(w, 0, -d / 2 + thick / 2, Math.PI, 1);
+  face(d - 2 * thick, w / 2 - thick / 2, 0, Math.PI / 2, 1);
+  face(d - 2 * thick, -w / 2 + thick / 2, 0, -Math.PI / 2, 0);
+  return out;
+}
+
+/** Watermill: chunky dry-stone body, terracotta tiles, a big wheel toward the water (+z). */
+function mill(seed: number, big = false): THREE.Group {
+  const rnd = random(seed * 17 + 3);
+  const m = SHAPE.mill;
+  const ridgeY = m.h + m.rise;
+  const half = m.d / 2 + m.overhang;
+  const len = m.w + m.overhang * 2;
+  const front = m.d / 2 + 0.02;
+  const wx = m.w * 0.12;
+  const g = group(
+    ...millWalls(m.w, m.h, m.d, rnd),
+    (() => {
+      const p = part(prism(+(m.w - 0.03).toFixed(3)), stoneMat(1), 0, 0, 0);
+      p.scale.set(1, m.rise / 1.5, (m.d - 0.03) / Math.sqrt(3));
+      p.position.y = m.h + m.rise / 3 - 0.01;
+      return p;
+    })(),
+    tileRoof(len, half, m.rise + (m.overhang * m.rise) / (m.d / 2), ridgeY, rnd),
+    // Door away from the water, a window toward it.
+    (() => {
+      const dg = group(...door(0, front, 0.17, 0.29));
+      dg.rotation.y = Math.PI;
+      return dg;
+    })(),
+    window_(-m.w * 0.2, m.h * 0.64, front),
+    // Axle housing.
+    part(rbox(0.15, 0.15, 0.1, 0.035), PALETTE.stoneDark, wx, SHAPE.wheel.y, m.d / 2 + 0.04),
+    // Axle out to the wheel.
     part(
-      rbox(0.34, 0.07, 0.4, 0.03),
-      PALETTE.wood,
-      -0.39,
-      0.07,
-      0,
-      [0, 0, 0.32]
-    ),
-    part(
-      rbox(0.34, 0.07, 0.4, 0.03),
-      PALETTE.wood,
-      0.39,
-      0.07,
-      0,
-      [0, 0, -0.32]
+      cyl(0.034, 0.034, +(SHAPE.wheel.z - m.d / 2).toFixed(3), 10),
+      PALETTE.woodDark,
+      wx,
+      SHAPE.wheel.y,
+      (SHAPE.wheel.z + m.d / 2) / 2,
+      [Math.PI / 2, 0, 0]
     )
   );
-  for (const z of [-0.19, 0.19]) {
-    deck.add(
-      part(rbox(0.56, 0.035, 0.035, 0.012), PALETTE.woodDark, 0, 0.27, z)
-    );
-    for (const x of [-0.24, 0.24])
-      deck.add(part(cyl(0.02, 0.02, 0.14, 6), PALETTE.woodDark, x, 0.2, z));
-  }
-  return deck;
+  const mount = new THREE.Group();
+  mount.name = 'mount';
+  mount.add(waterWheel());
+  mount.position.set(wx, SHAPE.wheel.y, SHAPE.wheel.z);
+  mount.rotation.y = Math.PI / 2;
+  const out = bake(g);
+  out.add(mount);
+  out.scale.setScalar(big ? 1.06 : 1);
+  return out;
 }
 
-function wall(carved: boolean, onWater: boolean): THREE.Group {
-  const h = 0.34 - LEVEL.bed;
-  const y = (0.34 + LEVEL.bed) / 2;
+// ---------------------------------------------------------------- walls
+
+/** Warm cream to grey-beige: the target's stones differ clearly one to one. */
+const STONE_TINTS = [0xf3eadb, 0xe2d4bd, 0xd3c4ad, 0xc8bba9, 0xebdfcb, 0xdacbb2];
+/** Dry-stone block materials: mottled plaster texture, tinted. */
+const stoneMat = (k: number) => painted('plaster', STONE_TINTS[k % STONE_TINTS.length]!, 2.6);
+
+/** Dry-stone look, grouped: sizes are in cells. */
+const STONE = {
+  /** Shapes to choose from; each is a chiselled, slightly irregular block. */
+  variants: 6,
+  /** Bevel of the unit block: small, so faces read flat and edges crisp. */
+  bevel: 0.19,
+  /** How far corners and faces wander, as a share of the block size. */
+  wobble: 0.07,
+  /** Open joint between stones; the dark core shows through it. */
+  joint: 0.024,
+  width: [0.12, 0.22],
+  mortar: 0x8a7560,
+} as const;
+
+/**
+ * Unit chiselled stone (1 x 1 x 1, scaled per block): a rounded box with its
+ * corners pushed about, a narrower top and a slight lean, so no two stones in
+ * a wall share an outline. Flat faces and small bevels keep it reading as cut
+ * stone, not as a soft bag.
+ */
+const stoneGeo = (variant: number) =>
+  geo(`stone${variant}`, () => {
+    const box = new RoundedBoxGeometry(1, 1, 1, 1, STONE.bevel);
+    box.deleteAttribute('normal');
+    box.deleteAttribute('uv');
+    const g = mergeVertices(box);
+    const p = g.getAttribute('position') as THREE.BufferAttribute;
+    const rnd = random(variant * 977 + 41);
+    // One offset per corner (sign of x, y, z): the face planes tilt a little.
+    const corner = Array.from({ length: 8 }, () => [
+      jitter(rnd, STONE.wobble),
+      jitter(rnd, STONE.wobble),
+      jitter(rnd, STONE.wobble * 0.6),
+    ]);
+    const lean = jitter(rnd, 0.05);
+    const v = new THREE.Vector3();
+    for (let i = 0; i < p.count; i++) {
+      v.fromBufferAttribute(p, i);
+      const k = (v.x > 0 ? 1 : 0) + (v.y > 0 ? 2 : 0) + (v.z > 0 ? 4 : 0);
+      const [cx, cy, cz] = corner[k]!;
+      const t = v.y + 0.5; // 0 at the bottom, 1 at the top
+      v.x = v.x * (1 - 0.08 * t) + cx! * Math.abs(v.x) * 2 + lean * t;
+      v.y += cy! * Math.abs(v.y) * 2;
+      v.z = v.z * (1 - 0.06 * t) + cz! * Math.abs(v.z) * 2;
+      p.setXYZ(i, v.x, v.y, v.z);
+    }
+    const uv = new Float32Array(p.count * 2);
+    const u0 = rnd();
+    for (let i = 0; i < p.count; i++) {
+      v.fromBufferAttribute(p, i);
+      uv[i * 2] = u0 + (v.x + v.z * 0.7) * 0.5;
+      uv[i * 2 + 1] = u0 + (v.y + v.z * 0.3) * 0.5;
+    }
+    g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    g.computeVertexNormals();
+    return g;
+  });
+
+/** One cut stone of size w x h x d, centred at (x, y, z). */
+function stone(
+  w: number,
+  h: number,
+  d: number,
+  x: number,
+  y: number,
+  z: number,
+  rnd: () => number,
+  rotZ = 0
+): THREE.Mesh {
+  const m = part(
+    stoneGeo(Math.floor(rnd() * STONE.variants)),
+    stoneMat(Math.floor(rnd() * STONE_TINTS.length)),
+    x,
+    y,
+    z,
+    [jitter(rnd, 0.025), jitter(rnd, 0.05), rotZ + jitter(rnd, 0.03)]
+  );
+  m.scale.set(w, h, d);
+  return m;
+}
+
+/** One course of dry-stone blocks between x0 and x1, bond offset by `shift`. */
+function course(
+  x0: number,
+  x1: number,
+  y: number,
+  h: number,
+  thick: number,
+  rnd: () => number,
+  out: THREE.Object3D[],
+  shift = 0,
+  /** Top course: two stones across the wall, so its top reads as stones, not slabs. */
+  split = false
+): void {
+  const [lo, hi] = STONE.width;
+  let x = x0;
+  let w = shift > 0 ? shift : lo + rnd() * (hi - lo);
+  while (x < x1 - 0.02) {
+    if (x1 - (x + w) < lo * 0.7) w = x1 - x;
+    // Now and then a stone stands proud or sits back, as in a hand-laid wall.
+    const proud = rnd() < 0.3 ? jitter(rnd, 0.018) : 0;
+    const bh = h - STONE.joint + jitter(rnd, 0.012);
+    if (split) {
+      // Front and back halves with their own widths, so the joints wander.
+      const d = (thick - STONE.joint * 0.5) / 2;
+      for (const sz of [-1, 1])
+        out.push(
+          stone(w - STONE.joint - rnd() * 0.02, bh + jitter(rnd, 0.008), d, x + w / 2, y + h / 2, sz * (d / 2 + STONE.joint * 0.12) + proud * 0.5, rnd)
+        );
+    } else
+      out.push(
+        stone(w - STONE.joint, bh, thick + jitter(rnd, 0.02), x + w / 2, y + h / 2, proud, rnd)
+      );
+    x += w;
+    w = lo + rnd() * (hi - lo);
+  }
+}
+
+/** Dark mortar core between x0 and x1: what the open joints show. */
+const core = (x0: number, x1: number, y0: number, y1: number, thick: number) =>
+  part(
+    rbox(+(x1 - x0).toFixed(3), +(y1 - y0).toFixed(3), +(thick - 0.05).toFixed(3), 0.02),
+    STONE.mortar,
+    (x0 + x1) / 2,
+    (y0 + y1) / 2,
+    0
+  );
+
+/** Jagged dark crack on both faces: "the pickaxe works here". */
+function crack(x: number, y: number, thick: number): THREE.Object3D[] {
+  const segs: [number, number, number][] = [
+    [0, 0.05, 0.5],
+    [0.012, 0.0, -0.4],
+    [-0.006, -0.05, 0.35],
+  ];
+  const out: THREE.Object3D[] = [];
+  for (const z of [thick / 2 + 0.006, -thick / 2 - 0.006])
+    for (const [dx, dy, rot] of segs)
+      // Deep enough to show through stones that stand proud or sit back.
+      out.push(part(rbox(0.016, 0.065, 0.04, 0.004), PALETTE.crack, x + dx, y + dy, z * 0.9, [0, 0, rot]));
+  return out;
+}
+
+function wall(carved: boolean, onWater: boolean, seed: number): THREE.Group {
+  const rnd = random(seed * 13 + 5);
+  const { thick, top, courses, opening, archTop } = SHAPE.wall;
+  const ground = onWater ? LEVEL.water - 0.02 : 0;
+  const parts: THREE.Object3D[] = [
+    // Hidden footing down to the river bed.
+    part(rbox(0.98, ground - LEVEL.bed + 0.02, thick - 0.04, 0.03), PALETTE.stoneDark, 0, (ground + LEVEL.bed) / 2, 0),
+  ];
+  // Courses of uneven height, like stones sorted by hand.
+  const weights = Array.from({ length: courses }, (_, c) => 1.15 - c * 0.08 + jitter(rnd, 0.12));
+  const sum = weights.reduce((a, b) => a + b, 0);
+  const rows: [number, number][] = [];
+  let y = ground;
+  for (const w of weights) {
+    const h = ((top - ground) * w) / sum;
+    rows.push([y, h]);
+    y += h;
+  }
+  const lay = (x0: number, x1: number) =>
+    rows.forEach(([y0, h], c) =>
+      course(x0, x1, y0, h, thick, rnd, parts, c % 2 ? 0.07 + rnd() * 0.06 : 0, c === rows.length - 1)
+    );
   if (!carved) {
-    return group(
-      part(rbox(1.0, h, 0.2, 0.05), PALETTE.stone, 0, y, 0),
-      ...cracks(1.0, 0.34, 0.2)
+    parts.push(core(-0.5, 0.5, ground, top - 0.025, thick));
+    lay(-0.5, 0.5);
+    parts.push(...crack(0.06, ground + (top - ground) * 0.5, thick));
+    return group(...parts);
+  }
+  // Round arch: pillars, jambs up to the springing line, then voussoirs.
+  const r = opening / 2;
+  const spring = archTop - r - 0.09;
+  parts.push(core(-0.5, -r - 0.01, ground, top - 0.025, thick));
+  parts.push(core(r + 0.01, 0.5, ground, top - 0.025, thick));
+  lay(-0.5, -r - 0.11);
+  lay(r + 0.11, 0.5);
+  const jh = (spring - ground) / 4;
+  for (const sx of [-1, 1])
+    for (let c = 0; c < 4; c++)
+      parts.push(
+        stone(0.1, jh - STONE.joint * 0.7, thick + 0.02, sx * (r + 0.055), ground + c * jh + jh / 2, 0, rnd)
+      );
+  const n = 7;
+  const mid = r + 0.05;
+  for (let k = 0; k < n; k++) {
+    const a = Math.PI - ((k + 0.5) / n) * Math.PI;
+    parts.push(
+      stone(
+        0.11,
+        (Math.PI * mid) / n - STONE.joint * 0.7,
+        thick + 0.03,
+        Math.cos(a) * mid,
+        spring + Math.sin(a) * mid,
+        0,
+        rnd,
+        a
+      )
     );
   }
-  const side = rbox(0.32, h, 0.2, 0.05);
-  const g = group(
-    part(side, PALETTE.stone, -0.34, y, 0),
-    part(side, PALETTE.stone, 0.34, y, 0)
+  return group(...parts);
+}
+
+/** Old masonry building (granary, gatehouse): dressed stone. */
+function block(carved: boolean): THREE.Group {
+  const top = LEVEL.blockTop;
+  const h = top - LEVEL.bed;
+  const stone = painted('masonry', 0xffffff, 1.6);
+  if (!carved) {
+    return group(
+      part(rbox(0.92, h, 0.92, 0.07), stone, 0, (top + LEVEL.bed) / 2, 0),
+      ...crack(0.1, top * 0.5, 0.92)
+    );
+  }
+  // Opening along x: on meadow people walk through it (archway), on water the
+  // river and the boat pass under it. Nobody walks on top.
+  const side = rbox(0.92, h, 0.22, 0.06);
+  return group(
+    part(side, stone, 0, (top + LEVEL.bed) / 2, -0.35),
+    part(side, stone, 0, (top + LEVEL.bed) / 2, 0.35),
+    part(rbox(0.92, 0.18, 0.92, 0.06), PALETTE.stoneDark, 0, top - 0.09, 0)
   );
-  if (onWater)
-    g.add(part(rbox(0.46, 0.12, 0.2, 0.04), PALETTE.stoneDark, 0, 0.29, 0)); // water arch
-  else
-    g.add(
-      part(
-        rbox(0.3, 0.2, 0.03, 0.02),
-        PALETTE.wood,
-        -0.05,
-        0.12,
-        0.14,
-        [0, -0.9, 0]
-      )
-    ); // gate leaf, open
+}
+
+// ---------------------------------------------------------------- greenery
+
+/** Leafy material: the lush leaf painting, tinted per tone. */
+const leafy = (tint: number) => painted('lush', tint, 2.4);
+
+function tree(seed: number, big = false): THREE.Group {
+  const s = big ? 1.4 : 1.12;
+  const tilt = (seed % 7) * 0.05 - 0.15;
+  const v = seed % 5;
+  const g = group(
+    part(cyl(0.045 * s, 0.075 * s, 0.26 * s, 9), PALETTE.trunk, 0, 0.13 * s, 0),
+    part(cyl(0.075 * s, 0.11 * s, 0.05 * s, 9), PALETTE.trunk, 0, 0.025 * s, 0),
+    part(lumpy(0.25 * s, v), leafy(big ? 0xd8e6c0 : 0xf0f8e0), 0, 0.44 * s, 0),
+    part(lumpy(0.17 * s, v + 1), leafy(0xffffff), 0.03 * s, 0.6 * s, -0.02 * s),
+    part(lumpy(0.15 * s, v + 2), leafy(0xd8e6c0), -0.13 * s, 0.4 * s, 0.1 * s),
+    part(lumpy(0.14 * s, v + 3), leafy(0xe6f0d0), 0.14 * s, 0.38 * s, 0.08 * s)
+  );
+  if (big)
+    g.add(part(lumpy(0.16 * s, v + 4), leafy(0xffffff), -0.06 * s, 0.56 * s, 0.14 * s));
+  g.rotation.set(tilt * 0.3, seed * 1.3, tilt * 0.2);
   return g;
 }
 
-function block(carved: boolean): THREE.Group {
-  const top = 0.5;
-  const h = top - LEVEL.bed;
-  if (!carved) {
-    return group(
+/** Fruit bush: a low round shrub with red berries. People walk through it. */
+function bush(seed: number): THREE.Group {
+  const v = seed % 5;
+  const lobes: [number, number, number, number, number][] = [
+    [0.17, -0.12, 0.13, 0.06, 0xf0f8e0],
+    [0.19, 0.08, 0.15, -0.07, 0xd8e6c0],
+    [0.15, 0.13, 0.12, 0.16, 0xffffff],
+    [0.14, -0.1, 0.11, -0.17, 0xd8e6c0],
+    [0.14, 0.0, 0.25, 0.02, 0xffffff],
+  ];
+  const g = group(
+    ...lobes.map(([r, x, y, z, c], k) => {
+      const m = part(lumpy(r, v + k, 0.16), leafy(c), x, y, z);
+      m.scale.y = 0.85;
+      return m;
+    })
+  );
+  const rnd = random(seed * 7 + 1);
+  for (let k = 0; k < 11; k++) {
+    const a = rnd() * Math.PI * 2;
+    const up = 0.2 + rnd() * 0.9;
+    const rr = 0.2 + rnd() * 0.06;
+    g.add(
       part(
-        rbox(0.92, h, 0.92, 0.07),
-        PALETTE.stone,
-        0,
-        (top + LEVEL.bed) / 2,
-        0
-      ),
-      ...cracks(0.92, top, 0.92)
+        blob(0.033),
+        PALETTE.berry,
+        Math.cos(a) * rr * Math.cos(up * 0.9),
+        0.14 + Math.sin(up) * 0.15,
+        Math.sin(a) * rr * Math.cos(up * 0.9)
+      )
     );
   }
-  // Underpass along x: water and boats pass below, people walk on top.
-  const side = rbox(0.92, h, 0.22, 0.06);
-  return group(
-    part(side, PALETTE.stone, 0, (top + LEVEL.bed) / 2, -0.35),
-    part(side, PALETTE.stone, 0, (top + LEVEL.bed) / 2, 0.35),
-    part(rbox(0.92, 0.2, 0.92, 0.06), PALETTE.stoneDark, 0, top - 0.1, 0)
-  );
+  g.rotation.y = seed * 1.7;
+  return g;
 }
 
-function spring(): THREE.Group {
+/** Boulder: big, rounded, uncracked ("the pickaxe does nothing here"). */
+function boulder(seed: number): THREE.Group {
+  const v = seed % 5;
+  const rock = (tint: number) => painted('plaster', tint, 3);
+  const main = part(lumpy(0.38, v, 0.1), rock(PALETTE.boulder), -0.04, 0.22, -0.03);
+  main.scale.set(1.08, 0.8, 0.95);
+  const side = part(lumpy(0.17, v + 2, 0.12), rock(PALETTE.boulderLight), 0.29, 0.1, 0.26);
+  side.scale.y = 0.8;
+  const small = part(lumpy(0.1, v + 4, 0.12), rock(PALETTE.boulder), -0.32, 0.06, 0.29);
+  small.scale.y = 0.75;
+  const g = group(main, side, small);
+  g.rotation.y = seed * 2.1;
+  return g;
+}
+
+/** Rock ground: flat stones scattered on the cell. Houses may stand on it. */
+function rockGround(seed: number): THREE.Group {
+  const stones: [number, number, number, number][] = [
+    [0.13, -0.28, -0.22, 0],
+    [0.1, 0.05, -0.3, 1],
+    [0.16, 0.26, -0.12, 0],
+    [0.09, -0.12, 0.05, 1],
+    [0.12, 0.2, 0.27, 0],
+    [0.1, -0.3, 0.26, 1],
+    [0.08, 0.02, 0.32, 0],
+  ];
+  const g = group(
+    ...stones.map(([r, x, z, light], k) => {
+      const m = part(
+        lumpy(r, k, 0.1),
+        light ? PALETTE.boulderLight : PALETTE.stoneDark,
+        x,
+        0.015,
+        z
+      );
+      m.scale.y = 0.3;
+      return m;
+    })
+  );
+  g.rotation.y = seed * 1.3;
+  return g;
+}
+
+/** Reeds: tall green blades with pale seed heads, in meadow or river. */
+function reeds(seed: number, onWater: boolean): THREE.Group {
+  const rnd = random(seed * 11 + 2);
+  const g = new THREE.Group();
+  const clumps: [number, number][] = [
+    [-0.18, -0.1],
+    [0.16, 0.12],
+    [-0.02, 0.24],
+    [0.2, -0.2],
+  ];
+  for (const [cx, cz] of clumps) {
+    for (let k = 0; k < 7; k++) {
+      const h = +(0.24 + rnd() * 0.22).toFixed(2);
+      const blade = part(
+        geo(`blade${h}`, () => new THREE.ConeGeometry(0.04, h, 5)),
+        k % 2 ? PALETTE.reedDark : PALETTE.leaf,
+        cx + jitter(rnd, 0.05),
+        h / 2,
+        cz + jitter(rnd, 0.05),
+        [jitter(rnd, 0.35), rnd() * Math.PI, jitter(rnd, 0.35)]
+      );
+      blade.scale.z = 0.4;
+      g.add(blade);
+    }
+  }
+  // Seed heads on thin stems.
+  const heads: [number, number, number][] = [
+    [-0.14, -0.06, 0.52],
+    [0.02, 0.18, 0.6],
+    [0.18, 0.08, 0.48],
+    [0.12, -0.18, 0.56],
+  ];
+  for (const [x, z, h] of heads) {
+    g.add(part(cyl(0.009, 0.012, h, 5), PALETTE.reedDark, x, h / 2, z));
+    const head = part(
+      geo('seedhead', () => new THREE.CapsuleGeometry(0.042, 0.13, 4, 10)),
+      PALETTE.reed,
+      x,
+      h + 0.07,
+      z
+    );
+    g.add(head);
+  }
+  g.position.y = onWater ? LEVEL.water : 0;
+  g.rotation.y = seed * 0.9;
+  return g;
+}
+
+// ---------------------------------------------------------------- wood
+
+function bridge(): THREE.Group {
+  const parts: THREE.Object3D[] = [];
+  const n = 8;
+  for (let k = 0; k < n; k++) {
+    const x = -0.44 + (k + 0.5) * (0.88 / n);
+    parts.push(
+      part(rbox(0.1, 0.05, 0.46, 0.015), k % 2 ? PALETTE.wood : 0xb87a45, x, 0.13, 0, [0, 0, (k % 3 - 1) * 0.02])
+    );
+  }
+  // Stringers under the deck.
+  for (const z of [-0.16, 0.16])
+    parts.push(part(rbox(1.05, 0.05, 0.05, 0.015), PALETTE.woodDark, 0, 0.085, z));
+  // Ramps down to the banks.
+  for (const sx of [-1, 1])
+    parts.push(part(rbox(0.22, 0.05, 0.42, 0.02), PALETTE.wood, sx * 0.55, 0.075, 0, [0, 0, -sx * 0.4]));
+  // Thick log posts at the corners.
+  for (const x of [-0.42, 0.42])
+    for (const z of [-0.25, 0.25]) {
+      parts.push(part(cyl(0.042, 0.046, 0.42, 10), PALETTE.wood, x, 0.06, z));
+      parts.push(part(cyl(0.03, 0.042, 0.02, 10), 0xd9a874, x, 0.28, z));
+    }
+  return group(...parts);
+}
+
+function jetty(): THREE.Group {
+  const parts: THREE.Object3D[] = [
+    // Pier out over the water.
+    part(rbox(0.42, 0.05, 0.46, 0.02), PALETTE.wood, 0, 0.06, 0.62),
+  ];
+  for (const x of [-0.12, 0, 0.12])
+    parts.push(part(rbox(0.004, 0.052, 0.44, 0.002), PALETTE.woodDark, x + 0.06, 0.061, 0.62));
+  for (const x of [-0.18, 0.18]) {
+    parts.push(part(cyl(0.035, 0.035, 0.36, 9), PALETTE.woodDark, x, -0.06, 0.82));
+    parts.push(part(cyl(0.035, 0.035, 0.24, 9), PALETTE.woodDark, x, 0.1, 0.42));
+  }
+  // Lamp post.
+  parts.push(part(cyl(0.018, 0.022, 0.5, 6), PALETTE.woodDark, 0.3, 0.27, 0.2));
+  parts.push(part(rbox(0.08, 0.02, 0.02, 0.006), PALETTE.woodDark, 0.27, 0.5, 0.2));
+  parts.push(part(blob(0.045), PALETTE.gold, 0.24, 0.45, 0.2));
+  return group(...parts);
+}
+
+/**
+ * Decor drawer piece (never touches the rules): a stone-rimmed pool. It was the
+ * spring's look; the real spring is now plain water. Not offered to players yet.
+ */
+export function pond(): THREE.Group {
   const pool = part(cyl(0.24, 0.24, 0.05, 18), PALETTE.water, 0, 0.04, 0);
   const bubble = part(blob(0.07), PALETTE.water, 0, 0.1, 0);
   bubble.name = 'bubble';
-  const ring = part(
-    geo('ring', () => new THREE.TorusGeometry(0.27, 0.07, 8, 20)),
-    PALETTE.stone,
-    0,
-    0.05,
-    0,
-    [Math.PI / 2, 0, 0]
-  );
+  const ring = part(torus(0.27, 0.07), PALETTE.stone, 0, 0.05, 0, [Math.PI / 2, 0, 0]);
   return group(
     ring,
     pool,
@@ -262,114 +1204,375 @@ function spring(): THREE.Group {
   );
 }
 
-function jetty(): THREE.Group {
-  const g = group(
-    part(rbox(0.42, 0.06, 0.8, 0.02), PALETTE.wood, 0, 0.09, 0.12),
-    part(cyl(0.035, 0.035, 0.4, 8), PALETTE.woodDark, -0.17, -0.02, 0.46),
-    part(cyl(0.035, 0.035, 0.4, 8), PALETTE.woodDark, 0.17, -0.02, 0.46),
-    part(cyl(0.02, 0.02, 0.5, 6), PALETTE.woodDark, 0.15, 0.34, -0.15),
-    part(blob(0.06), PALETTE.gold, 0.15, 0.62, -0.15)
-  );
-  return g;
-}
-
-function flag(color: number): THREE.Group {
-  return group(
-    part(cyl(0.012, 0.012, 0.32, 6), PALETTE.woodDark, 0.2, 0.5, -0.14),
-    part(rbox(0.12, 0.07, 0.01, 0.01), color, 0.27, 0.62, -0.14)
-  );
-}
-
 export const whoColor = (who: string | null) =>
   who === 'Bram' ? PALETTE.bram : PALETTE.mira;
 
-export function buildProp(spec: PropSpec): THREE.Object3D {
-  let obj: THREE.Object3D;
+// ---------------------------------------------------------------- bases
+
+/** The base under each object (GAME_DESIGN.md, full-cell bases), or null. */
+export function baseKind(spec: PropSpec): BaseKind | null {
+  if (spec.onWater) return null; // water keeps flowing through the cell
   switch (spec.kind) {
     case 'house':
-      obj = house(PALETTE.roof);
-      break;
     case 'home':
-      obj = group(house(PALETTE.roof, 1.15), flag(whoColor(spec.who)));
-      break;
     case 'bakery':
-      obj = group(
-        house(PALETTE.roofAlt, 1.1),
-        part(cyl(0.09, 0.09, 0.03, 14), PALETTE.gold, 0.3, 0.3, 0.12, [
-          Math.PI / 2,
-          0,
-          0,
-        ])
-      );
-      break;
-    case 'tree':
-      obj = tree(spec.seed);
-      break;
-    case 'oak':
-      obj = tree(spec.seed, true);
-      break;
+      return 'cobbles';
     case 'mill':
-      obj = mill();
-      break;
     case 'millA':
-      obj = mill(true);
-      break;
-    case 'bridge':
-      obj = bridge();
-      break;
-    case 'wall':
-      obj = wall(spec.carved, spec.onWater);
-      break;
     case 'block':
-      obj = block(spec.carved);
-      break;
-    case 'spring':
-      obj = spring();
-      break;
+      return 'footing';
+    case 'wall':
+      return 'earth';
+    case 'boulder':
+      return 'gravel';
+    case 'bush':
+    case 'reeds':
+      return 'lush';
+    case 'tree':
+    case 'oak':
+      return 'litter';
     case 'jetty':
-      obj = jetty();
-      break;
+      return 'planks';
+    default:
+      return null;
   }
+}
+
+const baseMaterials = new Map<BaseKind, THREE.MeshStandardMaterial>();
+
+function baseMaterial(kind: BaseKind): THREE.MeshStandardMaterial {
+  let m = baseMaterials.get(kind);
+  if (!m) {
+    const s = surface(kind);
+    m = new THREE.MeshStandardMaterial({
+      map: s.map,
+      bumpMap: s.bump,
+      bumpScale: BASE.bump,
+      roughness: 0.92,
+      metalness: 0,
+    });
+    baseMaterials.set(kind, m);
+  }
+  return m;
+}
+
+/** A full-cell slab with a painted surface. Quarter turns vary the pattern. */
+function cellBase(kind: BaseKind, seed: number): THREE.Mesh {
+  const h = BASE.top - BASE.bottom;
+  const m = new THREE.Mesh(
+    rbox(BASE.size, h, BASE.size, BASE.bevel),
+    baseMaterial(kind)
+  );
+  m.name = 'base';
+  m.position.y = (BASE.top + BASE.bottom) / 2;
+  m.rotation.y = ((seed * 7) % 4) * (Math.PI / 2);
+  m.receiveShadow = true;
+  return m;
+}
+
+let contactMat: THREE.MeshBasicMaterial | null = null;
+
+/** Soft dark pool where an object meets its base (cheap ambient occlusion). */
+function contact(rx: number, rz: number): THREE.Mesh {
+  if (!contactMat) {
+    const el = document.createElement('canvas');
+    el.width = el.height = 64;
+    const ctx = el.getContext('2d')!;
+    const g = ctx.createRadialGradient(32, 32, 4, 32, 32, 32);
+    g.addColorStop(0, 'rgba(70,45,25,1)');
+    g.addColorStop(0.55, 'rgba(70,45,25,0.55)');
+    g.addColorStop(1, 'rgba(70,45,25,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 64, 64);
+    contactMat = new THREE.MeshBasicMaterial({
+      map: new THREE.CanvasTexture(el),
+      transparent: true,
+      opacity: 0.42,
+      depthWrite: false,
+    });
+  }
+  const m = new THREE.Mesh(
+    geo('contact', () => new THREE.PlaneGeometry(1, 1)),
+    contactMat
+  );
+  m.name = 'contact';
+  m.rotation.x = -Math.PI / 2;
+  m.scale.set(rx * 2, rz * 2, 1);
+  m.position.y = 0.004;
+  m.renderOrder = 1;
+  return m;
+}
+
+/** Footprint of the contact shadow per object, in cells (half sizes). */
+const CONTACT: Partial<Record<PropSpec['kind'], [number, number]>> = {
+  house: [0.44, 0.4],
+  home: [0.48, 0.44],
+  bakery: [0.5, 0.46],
+  mill: [0.4, 0.38],
+  millA: [0.44, 0.42],
+  tree: [0.3, 0.3],
+  oak: [0.4, 0.4],
+  bush: [0.4, 0.4],
+  boulder: [0.46, 0.42],
+  wall: [0.52, 0.22],
+};
+
+/** White water where the mill wheel dips into the river. Sizes in cells. */
+const FOAM = {
+  /** Patch length along the wheel (the paddles throw water both ways) and depth. */
+  size: [0.95, 0.46],
+  /** Bubble texture repeats over the patch. */
+  repeat: [1.3, 0.6],
+  /** Height above the water surface, against z-fighting. */
+  lift: 0.008,
+  /** Texture drift in repeats per second, per layer: the two cross, so it churns. */
+  drift: [0.16, -0.11],
+  opacity: [1, 0.8],
+  /** Bubble clumps where paddles enter and leave the water: x offset from the wheel. */
+  clumps: [-0.24, 0.24],
+} as const;
+
+let foamMats: THREE.MeshBasicMaterial[] | null = null;
+
+function foamMaterials(): THREE.MeshBasicMaterial[] {
+  if (foamMats) return foamMats;
+  foamMats = FOAM.opacity.map((opacity) => {
+    const map = surface('foam').map.clone();
+    map.repeat.set(FOAM.repeat[0], FOAM.repeat[1]);
+    map.needsUpdate = true;
+    return new THREE.MeshBasicMaterial({
+      map,
+      alphaMap: foamFade(),
+      transparent: true,
+      opacity,
+      depthWrite: false,
+    });
+  });
+  return foamMats;
+}
+
+/** Foam patch, centred under the wheel at world water level. Shown while it turns. */
+function foam(x: number, y: number, z: number): THREE.Group {
+  const g = new THREE.Group();
+  g.name = 'foam';
+  foamMaterials().forEach((mat, k) => {
+    const m = new THREE.Mesh(
+      geo('foam', () => new THREE.PlaneGeometry(1, 1)),
+      mat
+    );
+    m.rotation.x = -Math.PI / 2;
+    m.scale.set(FOAM.size[0] * (1 - k * 0.15), FOAM.size[1] * (1 + k * 0.2), 1);
+    m.position.y = k * 0.002;
+    m.renderOrder = 2;
+    g.add(m);
+  });
+  const rnd = random(7);
+  const bubbles = new THREE.Group();
+  for (const cx of FOAM.clumps)
+    for (let j = 0; j < 8; j++) {
+      const b = new THREE.Mesh(blob(+(0.022 + rnd() * 0.026).toFixed(3)), clay(0xffffff));
+      b.position.set(cx + jitter(rnd, 0.09), 0.004, jitter(rnd, 0.11));
+      b.scale.y = 0.55;
+      bubbles.add(b);
+    }
+  g.add(...bake(bubbles).children); // one draw for all bubbles
+  g.position.set(x, y, z);
+  g.visible = false;
+  return g;
+}
+
+/** Moves the foam texture; call once per frame with the clock in seconds. */
+export function tickFoam(seconds: number): void {
+  foamMats?.forEach((m, k) => {
+    m.map!.offset.set(seconds * FOAM.drift[k]!, seconds * 0.03 * (k ? 1 : -1));
+  });
+}
+
+export function buildProp(spec: PropSpec): THREE.Object3D {
   const holder = new THREE.Group();
+  const base = baseKind(spec);
+  if (base) holder.add(cellBase(base, spec.seed));
+  const obj = bake(group(buildObject(spec)));
+  const c = CONTACT[spec.kind];
+  if (c && !spec.onWater) obj.add(contact(c[0], c[1]));
+  if (base && spec.kind !== 'jetty') obj.position.y = BASE.top;
+  const mount = obj.getObjectByName('mount');
+  if (mount)
+    obj.add(foam(mount.position.x, LEVEL.water + FOAM.lift - obj.position.y, mount.position.z));
   obj.rotation.y += (spec.turn * Math.PI) / 2;
   holder.add(obj);
   return holder;
 }
 
+function buildObject(spec: PropSpec): THREE.Object3D {
+  switch (spec.kind) {
+    case 'house':
+      return house(spec.seed);
+    case 'home':
+      return home(spec.seed, spec.who);
+    case 'bakery':
+      return bakery(spec.seed);
+    case 'tree':
+      return tree(spec.seed);
+    case 'oak':
+      return tree(spec.seed, true);
+    case 'mill':
+      return mill(spec.seed);
+    case 'millA':
+      return mill(spec.seed, true);
+    case 'bridge':
+      return bridge();
+    case 'wall':
+      return wall(spec.carved, spec.onWater, spec.seed);
+    case 'block':
+      return block(spec.carved);
+    case 'spring':
+      return new THREE.Group(); // the terrain draws the spring as water
+    case 'jetty':
+      return jetty();
+    case 'bush':
+      return bush(spec.seed);
+    case 'boulder':
+      return boulder(spec.seed);
+    case 'rock':
+      return rockGround(spec.seed);
+    case 'reeds':
+      return reeds(spec.seed, spec.onWater);
+  }
+}
+
+// ---------------------------------------------------------------- cast
+
+/** Rowboat of the render target. Sizes in cells; +x is the bow, y 0 the water. */
+const ROWBOAT = {
+  length: 0.7,
+  /** Half the width at the widest point. */
+  beam: 0.175,
+  depth: 0.13,
+  /** Gunwale height above the water at the middle; it rises toward the ends. */
+  top: 0.115,
+  sheer: 0.04,
+  /** Where the stern section starts on the sine profile: blunt transom, not a point. */
+  transom: 0.19,
+  rim: 0.013,
+  sections: 18,
+  around: 12,
+} as const;
+
+/** Hull outline: half width, depth and gunwale height at t (0 stern, 1 bow). */
+function hullSection(t: number): { w: number; d: number; y: number; x: number } {
+  const B = ROWBOAT;
+  const w = B.beam * Math.pow(Math.sin(Math.PI * (B.transom + (1 - B.transom) * t)), 0.65);
+  const d = B.depth * (1 - 0.25 * t ** 3) * (1 - 0.3 * (2 * t - 1) ** 4);
+  const y = B.top + B.sheer * (1.2 * t * t + 0.6 * (1 - t) * (1 - t));
+  return { w, d, y, x: -B.length / 2 + B.length * t };
+}
+
+/** Point on the hull shell: t along the boat, a around the section (0 to pi). */
+function hullPoint(t: number, a: number): THREE.Vector3 {
+  const { w, d, y, x } = hullSection(t);
+  const c = Math.cos(a);
+  return new THREE.Vector3(
+    x,
+    y - d * Math.pow(Math.sin(a), 0.6),
+    w * Math.sign(c) * Math.pow(Math.abs(c), 0.8)
+  );
+}
+
+/** Open hull shell with a transom, planks running bow to stern. */
+const hullGeometry = () =>
+  geo('rowboat-hull', () => {
+    const { sections: nU, around: nV } = ROWBOAT;
+    const pos: number[] = [];
+    const uv: number[] = [];
+    const idx: number[] = [];
+    for (let i = 0; i <= nU; i++)
+      for (let j = 0; j <= nV; j++) {
+        const p = hullPoint(i / nU, (j / nV) * Math.PI);
+        pos.push(p.x, p.y, p.z);
+        uv.push((j / nV) * 1.3, (i / nU) * 1.6);
+      }
+    const row = nV + 1;
+    for (let i = 0; i < nU; i++)
+      for (let j = 0; j < nV; j++) {
+        const a = i * row + j;
+        idx.push(a, a + row, a + 1, a + 1, a + row, a + row + 1);
+      }
+    // Transom: a fan closing the stern.
+    const { y, d, x } = hullSection(0);
+    const centre = pos.length / 3;
+    pos.push(x, y - d * 0.45, 0);
+    uv.push(0.5, 0);
+    for (let j = 0; j < nV; j++) idx.push(centre, j, j + 1);
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    g.setIndex(idx);
+    g.computeVertexNormals();
+    return g;
+  });
+
+/** Gunwale rail along the rim, both sides and across the transom. */
+const rimGeometry = () =>
+  geo('rowboat-rim', () => {
+    const pts: THREE.Vector3[] = [];
+    const n = ROWBOAT.sections;
+    for (let i = 0; i <= n; i++) pts.push(hullPoint(i / n, 0));
+    for (let i = n - 1; i >= 0; i--) pts.push(hullPoint(i / n, Math.PI));
+    const curve = new THREE.CatmullRomCurve3(pts, true, 'centripetal');
+    return new THREE.TubeGeometry(curve, 72, ROWBOAT.rim, 6, true);
+  });
+
+let hullMat: THREE.MeshStandardMaterial | null = null;
+
 export function buildBoat(): THREE.Group {
-  const sail = new THREE.Shape();
-  sail.moveTo(0, 0);
-  sail.lineTo(0, 0.34);
-  sail.lineTo(0.2, 0.02);
-  sail.closePath();
-  const sailMesh = new THREE.Mesh(
-    geo('sail', () => new THREE.ShapeGeometry(sail)),
-    new THREE.MeshStandardMaterial({
-      color: PALETTE.sail,
-      roughness: 0.9,
-      side: THREE.DoubleSide,
-    })
-  );
-  sailMesh.position.set(-0.02, 0.08, 0);
-  sailMesh.castShadow = true;
-  return group(
-    part(rbox(0.44, 0.12, 0.22, 0.05), PALETTE.wood, 0, 0.03, 0),
-    part(cyl(0.012, 0.012, 0.42, 6), PALETTE.woodDark, -0.03, 0.26, 0),
-    part(blob(0.035), PALETTE.gold, 0.16, 0.12, 0),
-    sailMesh
-  );
+  if (!hullMat) {
+    const planks = surface('planks');
+    hullMat = new THREE.MeshStandardMaterial({
+      map: planks.map,
+      bumpMap: planks.bump,
+      bumpScale: 1.2,
+      roughness: 0.85,
+      side: THREE.DoubleSide, // the inside of the open hull shows
+    });
+    hullMat.color.setRGB(1.25, 1.12, 1.0); // lift the deck planks to the target's caramel
+  }
+  const parts: THREE.Object3D[] = [
+    part(hullGeometry(), hullMat, 0, 0, 0),
+    part(rimGeometry(), PALETTE.wood, 0, 0, 0),
+  ];
+  // Benches across the hull.
+  for (const t of [0.3, 0.62]) {
+    const { w, y, x } = hullSection(t);
+    parts.push(part(rbox(0.075, 0.018, +(2 * w - 0.01).toFixed(3), 0.006), PALETTE.wood, x, y - 0.03, 0));
+  }
+  // Floor boards.
+  const mid = hullSection(0.5);
+  const floorY = mid.y - mid.d + 0.022;
+  for (const z of [-0.05, 0, 0.05])
+    parts.push(part(rbox(+(ROWBOAT.length * 0.58).toFixed(3), 0.01, 0.045, 0.004), 0xc98d55, -0.01, floorY, z));
+  // A pair of oars resting on the benches, blades toward the stern.
+  for (const sz of [-1, 1]) {
+    const L = ROWBOAT.length;
+    const oar = group(
+      part(cyl(0.009, 0.009, +(L * 0.62).toFixed(3), 6), 0xe0a86c, 0, 0, 0, [0, 0, Math.PI / 2]),
+      part(rbox(0.1, 0.009, 0.05, 0.004), 0xe0a86c, +(-L * 0.33).toFixed(3), 0, 0)
+    );
+    oar.position.set(L * 0.06, hullSection(0.45).y - 0.012, sz * ROWBOAT.beam * 0.5);
+    oar.rotation.set(sz * 0.08, sz * 0.12, 0.04);
+    parts.push(oar);
+  }
+  // Mooring rope ring at the bow.
+  const bow = hullSection(1);
+  parts.push(part(torus(0.022, 0.006), 0xe8d3a8, bow.x - 0.02, bow.y - 0.01, 0, [0, Math.PI / 2, 0]));
+  return bake(group(...parts));
 }
 
 export function buildWalker(color: number): THREE.Group {
   const g = group(
-    part(
-      geo('body', () => new THREE.CapsuleGeometry(0.07, 0.11, 4, 10)),
-      color,
-      0,
-      0.14,
-      0
-    ),
-    part(blob(0.065), PALETTE.cream, 0, 0.31, 0)
+    part(cyl(0.05, 0.078, 0.17, 14), color, 0, 0.1, 0),
+    part(blob(0.058), color, 0, 0.19, 0),
+    part(blob(0.068), 0xf3c79a, 0, 0.29, 0)
   );
   g.scale.setScalar(ACTOR.walkerScale); // readable on a phone next to houses
   return g;

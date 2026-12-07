@@ -26,16 +26,80 @@ Empty cells are **meadow** (walkable ground). The player places:
 | --- | --- | --- |
 | Water | Joins water neighbours into a channel. The boat sails on it. Blocks walkers. | No |
 | Stone wall | Thin masonry wall in a cell. Blocks water and walkers (a wall on water stops the flow). | Yes: becomes a gate or water arch |
-| Masonry block | Stackable stone building block. Blocks water and walkers at its level. Its top is walkable. | Yes, lowest level only: becomes an underpass (arcade) |
-| Bridge | Spans one water cell at level 1. Walkers cross, the boat passes under. | No |
+| Masonry block | Old stone building (granary, gatehouse). Blocks water and walkers. Nobody walks on top (rule since 2026-12-04). Start piece only: placed by the player it never helps. | Yes: on meadow an archway for walkers, on water an arch for the river and the boat |
+| Bridge | Spans the river (rule since 2026-12-04): only on a water cell with land on both sides along one axis and river (water or the spring) on at least one side of the other axis. So it fits a straight stretch or the end of a river, never a bend, the board edge, or a lone puddle. Walkers step on and off only at its two ends; the boat passes under. Refusal: "A bridge needs land on both sides of the river". | No |
 | House | Needs ground. Counts for house clusters. | No |
 | Tree | Needs ground. Counts for forest clusters. | No |
 | Mill | Must touch water. Turns when the channel flows past it. | No |
 | Pickaxe (use) | One strike on stone. See Pickaxe Rules. | n/a |
 
-Fixed per puzzle: spring (water source), jetty or other destinations, character homes, landmarks (for example an old oak).
+Fixed per puzzle: spring (water source), jetty or other destinations, character homes, landmarks (for example an old oak), and landscape (next section).
 
-Emergent example: to cross the river, place a **bridge**, or place a **masonry block on the water and carve an underpass** with the pickaxe: the water flows under it and walkers cross on top. The water flows under the arch and the walker crosses on top. Two solutions, two different dioramas.
+### Landscape (decided 2026-12-07)
+
+Fixed start pieces that take away one or more of the three things a meadow cell allows: **walk**, **build**, **water**. They shape the board so the puzzle needs no big cluster goals just to fill empty space (a goal of 3 trees is enough when the land decides where they fit). Only the player's pieces count toward goals; landscape never does. The pickaxe does nothing to any of them, and none show cracks.
+
+| Piece | Walk | Build | Water | Look |
+| --- | --- | --- | --- | --- |
+| Fruit bush (`bush`, start piece) | yes | no | no | Low green shrub with red berries |
+| Boulder (`boulder`, start piece) | no | no | no | Big grey-brown stone, no cracks |
+| Rock (`rock`, ground) | yes | yes | no | Flat stones on the cell. Houses, trees and mills may stand on it |
+| Reeds (`reeds`, ground) | yes | no | yes | Thin stalks with seed heads. The river may run through; once water is on the cell the reeds stand in it |
+
+"Build" means house, tree, mill, wall, block and bridge. Refusals: `dry-ground` (water on rock) and `no-building` (anything built on reeds); a bush or boulder gives `occupied`. In puzzle data a bush or boulder goes in `start`, rock and reeds in `ground`. The decor drawer keeps its own flowers and fences, which never touch the rules; that is why the bush, not a flower bed, is the rule piece. The solver (`src/shared/solver.ts`) knows all four, and `solver.test.ts` checks it against a brute-force count.
+
+Masonry rule (Mario, 2026-12-04): a bridge is a bridge, masonry is masonry. People and the boat pass **under** carved masonry, never over it. Carved on meadow it is a passage (gate, archway); carved on water it is an arch for the river and the boat, and walkers cannot use it. Only a bridge crosses water.
+
+Emergent example: the same old stone building can be an archway for Bram or an arch for the river, never both (puzzle 4, "The old granary").
+
+## Art Direction
+
+Approved render target (Mario, 2026-12-07): [`docs/art/render-target.png`](art/render-target.png). The image is the reference for style and for the base rule. It does not fix layout: its grid is not exactly 6x6 and the spring has a cascade, which the game does not. Source image of the style: [`docs/art/render-target-source-v1.png`](art/render-target-source-v1.png). This section replaces the first bet of 2026-11-13 (clay look).
+
+**Feel.** Cozy, charming, organic. Chunky hand-made shapes with soft rounded edges and slight imperfections, like a lovingly crafted toy village. Warm and bright, never dark or muted. Soft, never clean, smooth or synthetic.
+
+**Camera and board.** Isometric diamond view, board corner toward the viewer. The board is a thick slab with softly rounded corners. Its sides show layered earth: an ochre band under the meadow, then warm brown earth. Cells read through soft, shallow seams pressed between them. The slab floats on a plain warm cream background with one soft contact shadow.
+
+**Light.** Warm, low morning sun from the upper left, soft shadows falling to the lower right, gentle ambient occlusion where objects meet the ground. Lighting by time of day stays possible, but morning is the default.
+
+**Palette.** Warm sage and yellow-green meadow; terracotta roofs; honey-ochre thatch; cream plaster walls; pale warm stone; caramel wood; bright turquoise water; ochre and brown earth; red berries; one muted blue on the villager coat. Saturated enough to feel cheerful, no neon, no pure black. Exact values live in `PALETTE` in `src/client/scene/look.ts` and are tuned against the target image side by side.
+
+**Shapes.**
+- Cottages: cream plaster, terracotta tile roof as chunky soft ridges, chimney, arched wooden door, small windows.
+- Bakery: larger cottage with a thick honey thatch and a hanging wooden sign (no letters).
+- Watermill: pale stone with a terracotta roof and a large wooden wheel in the river.
+- Wall: dry-stone wall of rounded pale blocks. A carved opening is a round arch. Carvable stone shows a visible crack.
+- Boulders: big rounded grey-brown stones, no cracks. Bushes: round leafy blobs with red berries. Trees: round leafy crowns on short trunks. Reeds: tall green blades with pale seed heads.
+- Water: glossy turquoise with soft ripples and small white foam where it meets the wheel or the boat.
+- Villagers: simple peg-doll figures, no faces.
+
+**Full-cell bases (readability rule).** Every object stands on its own distinct base that fills its whole cell edge to edge, so the player sees where each cell begins and ends and knows at a glance whether a villager can pass. Without it a small object on plain grass leaves a visible gap, and players expect to slip through diagonally (puzzle 5: Bram's house B1 and the wall C2 touch only at a corner). Bases in the target:
+
+| Object | Base |
+| --- | --- |
+| Cottage, bakery | Cobbled yard |
+| Watermill | Stone footing |
+| Wall segment | Strip of packed earth along the cell |
+| Boulder | Pale gravel |
+| Fruit bush, reeds | Lush, darker green patch |
+| Jetty, bridge | Their own planks |
+
+Empty cells are plain meadow. Where two taken cells touch, even only at a corner, their bases meet with no grass gap. A base must never look like a rule piece. The amber pulse on a blocking wall stays as a fallback, not the fix.
+
+**How the game draws it (2026-12-07).** All procedural three.js, no image files. Small canvas textures are painted at load (about 13 ms in all) in `src/client/scene/surfaces.ts`: cobbles, stone footing, packed earth, gravel, lush green, mossy litter, planks, meadow, slab side, plaster, thatch, ripples. Each gives a color map and a matching bump map. Values for light, bases and the camera live in `look.ts` (`LIGHT`, `BASE`, `CAMERA`, `LEVEL`). Choices made on the way:
+- Trees stand on a mossy litter base. The table above does not list trees; without a base a tree left the grass gap the rule forbids.
+- Camera raised to 45 degrees and the slab made thicker (bottom at -0.85), to match the target's steeper view and heavier slab.
+- The sun follows the camera, so after a board turn the light still comes from the upper left of the screen.
+- Meadow cells are soft raised pillows: a rounded shoulder that stays under the base top, a pressed seam between cells, a sunny yellow-green top, deeper green toward the seams, and large soft blotches across the board (`SEAM`, `MEADOW` in `terrain.ts`).
+- Grass tufts: Mario asked for them. About a third of the empty meadow cells get one small tuft, off centre; a cell loses its tuft as soon as a piece stands on it (`TUFT` in `terrain.ts`). The first version left tufts out, out of fear they would read as rule pieces.
+- Cottages are toy-like: walls about 70% of the cell, as high as wide, soft rounded plaster with gentle waves. The gable end faces front with a deep-set arched door and small arched windows; the roof is a thick slab with rows of chunky tiles and a rounded ridge; a big chimney with a brick cap (`SHAPE` in `props.ts`). The bakery has thick, puffy thatch with rolled eaves. The mill walls are dry stones like the field walls. The first version had thin, tall bodies and paper-thin roof planes with the door under the eave.
+- Wall stones are cut blocks (flat faces, small bevel, corners pushed about per stone) in six tints, over a dark mortar core that shows through open joints; the top course is split front and back. The first version used puffy rounded boxes in one pale tint and read as sandbags.
+- Cobbles are honey-tan rounded squares, domed and lit from the upper left, packed with tight dark-brown joints (`COBBLE` in `surfaces.ts`). The first version drew pale flat ovals.
+- The boat is an open rowboat (`ROWBOAT` in `props.ts`): planked hull with a blunt stern and a pointed bow, rim rail, two benches, floor boards, a pair of oars and a bow rope. It replaced the sailboat, to match the target.
+- Foam: a scrolling bubble patch and two clumps of white bubbles under the mill wheel, shown only while the wheel turns. The wheel sits lower so it dips into the water.
+- Side-by-side sheets of the target and the game: `docs/art/compare-p1.jpg`, `compare-p5.jpg`, `compare-p7.jpg`; close-ups: `detail-wall-foam.jpg`, `detail-cobbles-boat.jpg`, `detail-houses-meadow.jpg`.
+
+**Avoid.** Dark or muted grading, smooth plastic surfaces, sterile cleanliness, flowers and other clutter on rule cells (a rule piece never looks like decoration), pixel art, voxel or blocky low poly, kawaii faces, glowing effects, Reddit logos or mascots.
 
 ## Readability Rules (proposed)
 
@@ -49,7 +113,7 @@ The tool is a **pickaxe**, not a hammer: it reads as "dig into stone", not "buil
 
 1. **Material rule:** the pickaxe affects only masonry (v0: stone wall and masonry block). Wood, houses, trees, water, meadow, and decor are immune.
 2. **Anchor rule:** fixed puzzle tiles (spring, jetty, character homes, landmarks) are never affected, whatever their material.
-3. **Sculpt, never destroy:** one strike cuts one opening, and the object stays. The result depends on context: wall on meadow becomes a gate, wall on water becomes a water arch, masonry block becomes an underpass with its top still walkable. A carved object cannot be struck again. Removing an object is a different verb: undo.
+3. **Sculpt, never destroy:** one strike cuts one opening, and the object stays. The result depends on context: masonry (wall or block) on meadow becomes a passage for walkers (gate, archway), masonry on water becomes an arch for the river and the boat. Nobody walks on top of masonry. A carved object cannot be struck again. Removing an object is a different verb: undo.
 4. **Resource:** uses come from the daily set (for example 0 to 3). Undo refunds them.
 5. **Feedback:** selecting the pickaxe highlights strikable cells and dims the rest. A tap on an immune cell gives a "tink" bounce and consumes nothing.
 
@@ -77,13 +141,13 @@ E  . . . . J
 
 | Time | Player sees and does | Design intent |
 | --- | --- | --- |
-| 0:00 | In the feed: the post preview is the live clay diorama in morning light. Title: "Diorama #N · Bram must get home before the storm". | The first frame sells the game with no text to read. |
+| 0:00 | In the feed: the post preview is the live diorama in warm morning light. Title: "Diorama #N · Bram must get home before the storm". | The first frame sells the game with no text to read. |
 | 0:05 | Tap. The camera eases in. The scene sentence appears, then the goal chip ⛵ and three star chips. | One sentence of stakes. Goals are visible before any action. |
-| 0:10 | Tray at the bottom with counts. First-run hint: a ghost hand drags Water next to the spring. Water squishes in like clay and starts flowing. | Teaches the verb in one gesture. Instant tactile feedback. |
+| 0:10 | Tray at the bottom with counts. First-run hint: a ghost hand drags Water next to the spring. Water settles in with a soft squash and starts flowing. | Teaches the verb in one gesture. Instant tactile feedback. |
 | 0:40 | The player extends the river. The flowing water shows where it stops. The oak sits on the short diagonal, so the river bends. | Discovery through constant visible state. |
 | 1:00 | The player presses Bring to life early. The boat sails and bumps at the end of the channel with a small "?". | Teaches that Bring to life is a free test, not a submit button. |
 | 1:30 | River done. Bring to life: the boat reaches the jetty. ⛵ ✓ with a soft celebration. Bram steps out, walks to the bank, and stops with a splash: the river is between him and his house. Star 1 stays empty and shows why. | The failure shows its cause. The player knows the next problem without being told. |
-| 2:00 | The player places the bridge. Or places the masonry block on the river: the water stops. A hint pulses on the pickaxe. Strike once: an underpass opens, the water flows again, Bram can walk on top. | The pickaxe moment. The player finds the alternative solution. |
+| 2:00 | The player places the bridge. Or places the masonry block on the river: the water stops. A hint pulses on the pickaxe. Strike once: an arch opens and the water flows again, but Bram still needs the bridge (since 2026-12-04 nobody walks over masonry). | The pickaxe moment. |
 | 2:45 | Houses next to Bram's home, the mill on the bank. Bring to life: the boat sails, the wheel turns, Bram walks home, lights turn on. ★★★ | Full payoff. Every system moves at once. |
 | 3:15 | Decorate: an unlimited decor drawer (flowers, fences, lanterns) that never touches the rules. | Design expression without breaking the puzzle. |
 | 3:45 | Photo mode: rotate 90°, zoom, frame. Capture. Result card: `Diorama #N · ⛵ · ★★★` over the frame. Share as a comment in the post. | Organic sharing. The artifact is the share card. |
@@ -99,7 +163,7 @@ E  . . . . J
 
 ## Gameplay Direction: Trick Of The Day
 
-Chosen by Mario on 2026-12-04 after the iPhone playtest of the spike build ("technically solid, not fun yet"). Scope: puzzles and the first minutes only. The rules engine does not change.
+Chosen by Mario on 2026-12-04 after the iPhone playtest of the spike build ("technically solid, not fun yet"). Scope at first: puzzles and the first minutes only. After Mario played the build (2026-12-04), the rules changed: see Rule Changes After The First Play below.
 
 ### Diagnosis
 
@@ -115,34 +179,49 @@ Missing experience: the **"aha!" moment** (Mastery › Strategy). Causes found i
 
 ### Puzzle Design Rules
 
-1. **One trick per puzzle**, taken from the existing rules. Trick catalog:
-   - **Underpass:** masonry block on water, carved: water flows under it and walkers cross on top. Used when there is no bridge, or not enough bridges.
-   - **Gate:** a carved wall on meadow lets walkers through a start wall.
-   - **Water arch:** water laid under a start wall, then carved: the river passes through the wall (walkers still cannot).
-   - **One crossing:** a single bridge forces the river route so that it crosses the walk path only once.
+1. **One trick per puzzle**, taken from the rules. Trick catalog:
+   - **Gate or archway:** carved masonry on meadow lets walkers through a start wall, hedge, or old building.
+   - **Water arch:** water laid under start masonry, then carved: the river passes through (walkers still cannot).
+   - **Stone for one, not both:** one piece of masonry is either a passage for walkers or an arch for the river; the trick is choosing which.
+   - **Straight crossing:** a bridge needs a straight stretch (or the river end) with land on both sides, so the river must run straight where the walk crosses it.
+   - **Shared bridge:** gates let two walkers use the same single bridge.
+   - **River through the village:** riverside goals pull the river past the houses instead of around them.
+   - (Retired 2026-12-04: the underpass, walking on top of carved masonry.)
 2. **Exact sets.** The 3-star solution uses every tile and every pickaxe use. No spare tiles.
 3. **The obvious plan scores 2 stars.** The trick earns the third star. Stars compete for the same cells (the river, the house cluster, and the walk path want the same area).
-4. **Main goal needs one real decision.** Start walls or landmarks block the straight route, and the water count allows only one or two routes. It stays a fast way into the game.
+4. **Main goal needs one real decision, and varies.** It is never met on the start board (a walk main goal needs a start wall in the way). Over the judging week the main goals mix: 3 walks, 2 mills, 2 boats, 1 riverside (Mario, 2026-12-04: "the boat reaches the jetty" every day is boring). Bring to life stays the payoff. The goals show as a paper note (Mario, 2026-12-07: the chips were unreadable): a "To finish" box for the required goal, then "Bonus stars" with one star line each. The share card shows a mark per main goal type (`MAIN_MARK` in `src/shared/puzzles.ts`).
 5. **Bring to life shows where the plan breaks.** The walk goal must be the star that the obvious plan fails, so the run reveals new information.
 6. **Readable trick, never guesswork.** A player who reads the board and the tray can find the trick. Gentle hint: after the second Bring to life run below 3 stars in a session, the puzzle's hint tool pulses in the tray and one line states a rule that is possible (for example "Masonry can stand in the river."). The hint never shows a cell.
-7. **Proof per puzzle.** `src/shared/puzzles.test.ts` proves with the solver (`src/shared/solver.ts`) that a 3-star solution exists and that one tile fewer of any kind makes 3 stars impossible (so the trick is required), and keeps a trap fixture (the obvious plan) at main goal plus 2 stars.
+7. **Proof per puzzle.** `src/shared/puzzles.test.ts` proves with the solver (`src/shared/solver.ts`) that a 3-star solution exists and that one tile fewer of any kind makes 3 stars impossible (so the trick is required), keeps a trap fixture (the obvious plan) at main goal plus 2 stars, and checks that the main goal is unmet on the start board.
+8. **Openness: 2 to 3 plans, 10 to 50 layouts (Mario, 2026-12-07).** Measure with `openness` in `src/shared/solver.ts`. A **plan** is a way to solve the structure: the river, the carved stone, bridges and dams. Houses, trees and mills do not count, and two plans that differ by moving one piece are the same plan (water that enters the jetty from the left or from the right is one plan). A **layout** is a three-star diorama with every piece, so it also counts where houses, trees and mills stand. Standard: 2 to 3 plans, so the trick is needed but the player still has a choice; 10 to 50 layouts, so there is room to shape the diorama and to compare it with others. Outside this the puzzle is rejected and rebuilt. `puzzles.test.ts` enforces it, with `PENDING_REDESIGN` for puzzles not rebuilt yet. Why not count raw solutions only: a puzzle with 14 solutions can have 4 different plans, and one with 8 solutions can have a single plan.
+9. **Landscape carries the constraint (Mario, 2026-12-07).** Use fruit bushes, boulders, rock and reeds to shape where things fit, so goals stay small and the board has no dead empty space. Do not force a big cluster goal (6 or 8 trees side by side) to make a puzzle tight.
 
 ### Daily Content For Judging
 
-8 hand-made puzzles in `src/shared/puzzles.ts`, one for each judging day; the rotation repeats after 2026-12-16. Layout counts are three-star layouts the solver finds (openness).
+8 hand-made puzzles in `src/shared/puzzles.ts`, one for each judging day; the rotation repeats after 2026-12-16. Plans and layouts are measured by `openness` (Puzzle Design Rule 8: 2 to 3 plans, 10 to 50 layouts). Status 2026-12-07: puzzles 1, 3, 4, 5, 6, 7 and 8 meet the standard (3, 6, 7 and 8 were closed with landscape, 5 was loosened by reshaping the wall); puzzle 2 does not and waits for a redesign (too rigid).
 
-| Day | # | Title | Difficulty | Trick | Layouts |
-| --- | --- | --- | --- | --- | --- |
-| 2026-12-09 | 1 | Bram and the storm | Easy | Underpass: masonry in the river, carved (no bridge) | 600 |
-| 2026-12-10 | 2 | Mira's mill runs dry | Easy | Water arch through the town wall, gate for Mira | 47 |
-| 2026-12-11 | 3 | Houses by the water | Medium | The river bends around Bram's row, so his street is the riverbank | 12 |
-| 2026-12-12 | 4 | The old granary | Medium | Water under the old granary, carved; Bram walks over it | 11 |
-| 2026-12-13 | 5 | Two errands | Medium | Two crossings, one bridge: the second is an underpass | 2 |
-| 2026-12-14 | 6 | The old gatehouse | Medium | Arch for the river; Mira walks over the gatehouse roof | 40 |
-| 2026-12-15 | 7 | Behind the wall | Hard | Arch for the river, gate for Bram, and the one bridge | 3000+ |
-| 2026-12-16 | 8 | Lantern night | Hard | Underpass, plus an arch or a gate in the wall | 653 |
+| Day | # | Title | Difficulty | Main goal | Trick | Plans | Layouts |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 2026-12-09 | 1 | Mira's mill runs dry | Easy | Mill | Water arch through the town wall; the river bends so Mira keeps her side | 2 | 47 |
+| 2026-12-10 | 2 | Bread behind the wall | Easy | Walk (Bram) | Gate in the wall, bridge at Bram's door; houses leave the mill a place by the water | 1 | 2 |
+| 2026-12-11 | 3 | Houses by the water | Medium | Riverside (3) | The river bends around Bram's row, so his street is the riverbank. Two bushes shut the river out of the west edge and the south, which leaves three plans: along row B, down column 2 then along row D, or round by the north edge. Uses bushes, reeds, rock | 3 | 18 |
+| 2026-12-12 | 4 | The old granary | Medium | Walk (Bram) | Granary = Bram's archway; the river passes the hedge under the wall; the bridge lands at the bakery door | 2 | 44 |
+| 2026-12-13 | 5 | Two errands | Medium | Boat | One bridge, two errands. Gates in the wall let Bram and Mira share it. Two plans: the river passes the wall through the arch at C3 (bridge on the north bank, one gate at C2), or through the open gap at C4 (bridge in the gap, gates at C3 and C5) | 2 | 12 |
+| 2026-12-14 | 6 | The old gatehouse | Medium | Mill (Mira's) | The river passes the wall by the spring, not through the gatehouse, so Mira's corner stays free for houses A bush in D1 closes the river's way round the west edge | 3 | 12 |
+| 2026-12-15 | 7 | Behind the wall | Hard | Boat | Three parts of the old wall still stand (the rest are boulders): one is the arch for the river, one the gate for Bram, and the bridge stands where he crosses, by the granary side or round the orchard. Bram's neighbours must leave him a way out. Uses bushes, boulders, reeds | 2 | 36 |
+| 2026-12-16 | 8 | Lantern night | Hard | Walk (Mira) | The river runs through the village along Mira's row of houses, not around it. An orchard in row C shuts the river out of the middle, so it enters from the north bank and turns down column 5; the bridge stands by Mira's end or by the jetty. Uses bushes, a boulder, rock, reeds | 2 | 18 |
 
-The 3 spike puzzles left the rotation; they stay in `src/shared/paper-puzzles.ts` as engine fixtures. Puzzle 5 adds start pieces of kind tree (an orchard hedge); start pieces were only wall and masonry before. This is puzzle data, not a rule change.
+The 3 spike puzzles left the rotation; they stay in `src/shared/paper-puzzles.ts` as engine fixtures. Puzzle 4 uses start pieces of kind tree (a hedge); this is puzzle data, not a rule change.
+
+### Rule Changes After The First Play
+
+Mario played the Trick of the Day build on 2026-12-04. Decisions (all four as recommended):
+
+1. **Varied main goals** from the existing goal types, no new type. See Puzzle Design Rule 4.
+2. **Every house counts.** In "houses stand together" and "houses stand on the riverbank", placed houses and the cast's homes (Bram's, Mira's) both count; the bakery and mills do not. Engine: `HOUSES` in `src/shared/engine.ts`. Chip rule texts say so.
+3. **Bridges span the river.** Exact rule in the tile catalog (engine `bridgeSpan`, refusal `needs-banks`). The bridge keeps the banks it was built between (`Cell.span`), and the scene turns the deck to match.
+4. **Nobody walks on masonry.** See the masonry rule under the tile catalog. The underpass trick is retired; puzzles 2, 4, 5, 6 and 8 were redesigned (the whole week was re-proved). The masonry block left the player's daily sets.
+5. **Neighbouring houses face one way** (scene only): a straight row faces across its length, a group faces where most of its members see a street or the river (`buildingTurn` in `src/client/scene/diorama.ts`). Merging them into one mesh waits for the art pass.
 
 ### First-Run Package
 
@@ -154,8 +233,9 @@ Built 2026-12-04 (checked in the browser pane at 375x812; phone check pending):
 4. A tap on a goal chip highlights its places (walk: start and end; boat: spring and jetty; houses: the home) and states the rule behind it (for example "Houses count when their sides touch.").
 5. The result card and hints float above the tray and never move the board. The tray is one row.
 6. First-run coach (once per device): "Tap Water, then the meadow next to the spring." with Water pulsing, then "Build freely. Bring to life tests your diorama, as often as you like." until the first run.
+7. When a walker is stopped by masonry, Bring to life ends by lighting that wall (amber pulse and ring) and saying "A wall stops Mira. The pickaxe can open it." Rivers and houses name nothing (`walkBlockers` in `engine.ts`).
 
-Not done: a more readable spring model (the name tag carries it for now), a larger board on phones (the board already fills the screen width).
+The spring now looks like plain water (a channel that is always full, the same water as placed tiles); the name tag still says "Spring". Not done: a larger board on phones (the board already fills the screen width).
 
 ## Paper Prototype
 

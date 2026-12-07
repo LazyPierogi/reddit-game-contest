@@ -7,7 +7,8 @@ import {
   type SaveResponse,
   type ShareResponse,
 } from '../../shared/api.ts';
-import { dayNumber } from '../../shared/daily.ts';
+import { dayNumber, puzzleForDay } from '../../shared/daily.ts';
+import { MAIN_MARK } from '../../shared/puzzles.ts';
 import { requestDayKey } from '../core/daily.ts';
 import { loadProgress, saveProgress, score } from '../core/progress.ts';
 
@@ -103,7 +104,7 @@ api.post('/share', async (c) => {
     const best = progress?.best;
     const card = [
       `Diorama #${dayNumber(dayKey)}`,
-      best?.main ? '⛵' : '·',
+      best?.main ? MAIN_MARK[puzzleForDay(dayKey).main.type] : '·',
       best ? best.stars.map((s) => (s ? '★' : '☆')).join('') : '☆☆☆',
     ].join(' · ');
     const uploaded = await media.upload({ url: image, type: 'image' });
