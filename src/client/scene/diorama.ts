@@ -18,7 +18,6 @@ import {
   type PropSpec,
 } from './props.ts';
 import { roundCorner, Terrain } from './terrain.ts';
-import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
 export type Insets = { top: number; bottom: number };
 
@@ -68,8 +67,11 @@ export class Diorama {
   private tweens: Tween[] = [];
   /** Playback speed of Bring to life (1 or 2). Changes take effect mid-run. */
   runSpeed = 1;
-  private azimuthIndex = 0;
   private azimuth = THREE.MathUtils.degToRad(CAMERA.baseAzimuthDeg);
+  /** Angular velocity (rad/s) for gentle coasting inertia after a drag release. */
+  private azimuthVel = 0;
+  private onOrbitSettled: (() => void) | null = null;
+  private cameraDist = 30;
   private lastTime = 0;
   private running = false;
   private tickers: ((dt: number, now: number) => void)[] = [];
@@ -117,6 +119,7 @@ export class Diorama {
       })
     );
     this.refusal.rotation.x = -Math.PI / 2;
+    this.refusal.renderOrder = 4;
     this.world.add(this.refusal);
 
     const resize = () => this.relayout();
@@ -147,12 +150,13 @@ export class Diorama {
       new THREE.MeshBasicMaterial({
         color: PALETTE.highlight,
         transparent: true,
-        opacity: 0.7,
+        opacity: 0.86,
         depthWrite: false,
       }),
       n * n
     );
     this.highlight.count = 0;
+    this.highlight.renderOrder = 3;
     this.world.add(this.highlight);
     const s = this.sun.shadow.camera;
     s.left = s.bottom = -n * 0.85;
@@ -167,7 +171,7 @@ export class Diorama {
     if (!this.terrain || board.size * board.size !== this.flowShown.length)
       this.setSize(board.size);
     this.board = board;
-    this.terrain!.setChannels(
+    const channelsChanged = this.terrain!.setChannels(
       (i) =>
         board.cells[i]?.base === 'water' || board.cells[i]?.struct === 'spring'
     );
@@ -191,7 +195,7 @@ export class Diorama {
       obj.userData.cell = i;
       obj.position.copy(this.cellPosition(i));
       this.propsGroup.add(obj);
-      this.trimToSlab(obj, i);
+      this.shapeBase(obj, i);
       this.props.set(i, { sig, obj });
       if (i === placed) this.squish(obj);
     });
@@ -222,12 +226,20 @@ export class Diorama {
       obj.userData.cell = i;
       obj.position.copy(this.cellPosition(i));
       this.propsGroup.add(obj);
-      this.trimToSlab(obj, i);
+      this.shapeBase(obj, i);
       this.groundProps.set(i, { sig, obj });
     });
 
+    // When water channels change, re-conform every existing prop base so placing
+    // or undoing water smoothly rounds or restores neighbouring bases live.
+    if (channelsChanged) {
+      this.props.forEach(({ obj }, i) => this.shapeBase(obj, i));
+      this.groundProps.forEach(({ obj }, i) => this.shapeBase(obj, i));
+    }
+
     // Water: newly connected cells fill outward from the old frontier.
     const dist = flowDistances(board);
+    this.terrain!.setFlowDirections(dist);
     const now = performance.now();
     let frontier = Infinity;
     dist.forEach((d, i) => {
@@ -270,7 +282,7 @@ export class Diorama {
       new THREE.Euler(-Math.PI / 2, 0, 0)
     );
     cells.forEach((i, k) => {
-      const p = this.cellPosition(i, this.markY(i) + 0.02);
+      const p = this.cellPosition(i, this.markY(i) + 0.025);
       m.compose(p, q, new THREE.Vector3(1, 1, 1));
       h.setMatrixAt(k, m);
     });
@@ -314,15 +326,41 @@ export class Diorama {
     });
   }
 
+  /** Stops any active spin inertia (e.g. when the player catches the board). */
+  stopOrbit(): void {
+    this.azimuthVel = 0;
+    this.onOrbitSettled = null;
+  }
+
+  /** Directly rotates the horizontal turntable angle by `deltaRad`. */
+  orbitBy(deltaRad: number): void {
+    this.azimuthVel = 0;
+    this.onOrbitSettled = null;
+    this.azimuth += deltaRad;
+    this.applyOrbit();
+  }
+
+  /** Lets the board coast smoothly after a pointer drag ends. */
+  flingOrbit(radPerSec: number, onSettled?: () => void): void {
+    const clamped = THREE.MathUtils.clamp(radPerSec, -7.5, 7.5);
+    if (Math.abs(clamped) < 0.08) {
+      this.azimuthVel = 0;
+      this.onOrbitSettled = null;
+      onSettled?.();
+      return;
+    }
+    this.azimuthVel = clamped;
+    this.onOrbitSettled = onSettled ?? null;
+  }
+
+  /** Smooth 90-degree step (used by keyboard arrow keys). */
   rotate(dir: 1 | -1): Promise<void> {
-    this.azimuthIndex += dir;
+    this.stopOrbit();
     const from = this.azimuth;
-    const to = THREE.MathUtils.degToRad(
-      CAMERA.baseAzimuthDeg + this.azimuthIndex * 90
-    );
+    const to = from + dir * (Math.PI / 2);
     return this.animate(MOTION.rotateMs, (t) => {
       this.azimuth = from + (to - from) * easeInOut(t);
-      this.fit();
+      this.applyOrbit();
     });
   }
 
@@ -352,34 +390,111 @@ export class Diorama {
     return r >= 0 && r < n && c >= 0 && c < n ? r * n + c : null;
   }
 
+  /** True when cell `i` is an outer slab corner or touches water (incl. diagonally). */
+  private needsBaseShaping(i: number): boolean {
+    const board = this.board;
+    if (!board) return false;
+    const n = board.size;
+    const c = i % n;
+    const r = Math.floor(i / n);
+    if ((c === 0 || c === n - 1) && (r === 0 || r === n - 1)) return true;
+    for (let dr = -1; dr <= 1; dr++) {
+      const nr = r + dr;
+      if (nr < 0 || nr >= n) continue;
+      for (let dc = -1; dc <= 1; dc++) {
+        if (dr === 0 && dc === 0) continue;
+        const nc = c + dc;
+        if (nc < 0 || nc >= n) continue;
+        const nb = board.cells[nr * n + nc];
+        if (nb && (nb.base === 'water' || nb.struct === 'spring')) return true;
+      }
+    }
+    return false;
+  }
+
   /**
-   * A base on an outer corner cell follows the slab's rounded corner, so no
-   * square tip sticks out past the board edge.
+   * Conforms a prop's full-cell base (and perimeter cobbles/pebbles) to both
+   * the slab's rounded outer corners and any adjacent water channel curves, so
+   * bushes, houses, boulders, and walls round into the river just like meadow.
    */
-  private trimToSlab(obj: THREE.Object3D, i: number): void {
+  private shapeBase(obj: THREE.Object3D, i: number): void {
+    const terrain = this.terrain;
     const n = this.board?.size ?? 1;
-    const x = i % n;
-    const z = Math.floor(i / n);
-    if ((x !== 0 && x !== n - 1) || (z !== 0 && z !== n - 1)) return;
+    if (!terrain) return;
+    const shape = this.needsBaseShaping(i);
     this.propsGroup.updateMatrixWorld(true);
     const toBoard = this.propsGroup.matrixWorld.clone().invert();
+    const h = BASE.top - BASE.bottom;
+    const dropSpan = LEVEL.bed - LEVEL.land;
+
     obj.traverse((o) => {
-      if (o.name !== 'base' || !(o instanceof THREE.Mesh)) return;
-      const m = toBoard.clone().multiply(o.matrixWorld);
-      const back = m.clone().invert();
-      // Finer segments than the shared base box, so the curve reads round.
-      const g = new RoundedBoxGeometry(BASE.size, BASE.top - BASE.bottom, BASE.size, 8, BASE.bevel);
-      const p = g.getAttribute('position') as THREE.BufferAttribute;
-      const v = new THREE.Vector3();
-      for (let k = 0; k < p.count; k++) {
-        v.fromBufferAttribute(p, k).applyMatrix4(m);
-        const [rx, rz] = roundCorner(v.x, v.z, n / 2);
-        if (rx === v.x && rz === v.z) continue;
-        v.set(rx, v.y, rz).applyMatrix4(back);
-        p.setXYZ(k, v.x, v.y, v.z);
+      if (o.name === 'base' && o instanceof THREE.Mesh) {
+        if (!o.userData.origGeo) o.userData.origGeo = o.geometry;
+        if (!shape) {
+          if (o.geometry !== o.userData.origGeo) {
+            o.geometry.dispose();
+            o.geometry = o.userData.origGeo as THREE.BufferGeometry;
+          }
+          return;
+        }
+        const m = toBoard.clone().multiply(o.matrixWorld);
+        const back = m.clone().invert();
+        const g = new THREE.BoxGeometry(BASE.size, h, BASE.size, 14, 2, 14);
+        const p = g.getAttribute('position') as THREE.BufferAttribute;
+        const v = new THREE.Vector3();
+        for (let k = 0; k < p.count; k++) {
+          const lx = p.getX(k);
+          const ly = p.getY(k);
+          const lz = p.getZ(k);
+          // Soft pressed top bevel along cell edges so land seams stay crisp.
+          const edge = Math.min(BASE.size / 2 - Math.abs(lx), BASE.size / 2 - Math.abs(lz));
+          const bevelDrop =
+            ly > 0 && edge < BASE.bevel
+              ? BASE.bevel * 0.55 * (1 - edge / BASE.bevel) ** 2
+              : 0;
+          v.set(lx, ly - bevelDrop, lz).applyMatrix4(m);
+          const [rx, rz] = roundCorner(v.x, v.z, n / 2);
+          const dig = terrain.bankDigAt(rx, rz);
+          const wy =
+            ly >= 0
+              ? v.y + (dropSpan - BASE.top * 0.9) * dig
+              : v.y + dropSpan * dig * 0.65;
+          v.set(rx, wy, rz).applyMatrix4(back);
+          p.setXYZ(k, v.x, v.y, v.z);
+        }
+        g.computeVertexNormals();
+        if (o.geometry !== o.userData.origGeo) o.geometry.dispose();
+        o.geometry = g;
       }
-      g.computeVertexNormals();
-      o.geometry = g;
+
+      if (o.name === 'base-pebbles') {
+        o.traverse((child) => {
+          if (!(child instanceof THREE.Mesh)) return;
+          const pos = child.geometry.getAttribute('position') as THREE.BufferAttribute;
+          if (!child.userData.origPos) {
+            child.userData.origPos = (pos.array as Float32Array).slice();
+          }
+          const orig = child.userData.origPos as Float32Array;
+          if (!shape) {
+            (pos.array as Float32Array).set(orig);
+            pos.needsUpdate = true;
+            return;
+          }
+          const m = toBoard.clone().multiply(child.matrixWorld);
+          const back = m.clone().invert();
+          const v = new THREE.Vector3();
+          for (let k = 0; k < pos.count; k++) {
+            v.set(orig[k * 3]!, orig[k * 3 + 1]!, orig[k * 3 + 2]!).applyMatrix4(m);
+            const [rx, rz] = roundCorner(v.x, v.z, n / 2);
+            const dig = terrain.bankDigAt(rx, rz);
+            const wy = v.y + (dropSpan - BASE.top * 1.35) * dig;
+            v.set(rx, wy, rz).applyMatrix4(back);
+            pos.setXYZ(k, v.x, v.y, v.z);
+          }
+          pos.needsUpdate = true;
+          child.geometry.computeVertexNormals();
+        });
+      }
     });
   }
 
@@ -549,6 +664,18 @@ export class Diorama {
       return t < 1;
     });
 
+    if (Math.abs(this.azimuthVel) > 0.01) {
+      this.azimuth += this.azimuthVel * dt;
+      this.azimuthVel *= Math.exp(-6.5 * dt);
+      this.applyOrbit();
+      if (Math.abs(this.azimuthVel) <= 0.01) {
+        this.azimuthVel = 0;
+        const done = this.onOrbitSettled;
+        this.onOrbitSettled = null;
+        done?.();
+      }
+    }
+
     let flowChanged = false;
     for (let i = 0; i < this.flowShown.length; i++) {
       const target = this.flowTarget[i]!;
@@ -603,13 +730,17 @@ export class Diorama {
   }
 
   /**
-   * Height of a cell's target mark: the ground under a thin wall (so the mark
-   * lines up with the grid, with the wall standing in it), else the surface.
+   * Height of a cell's target mark: sits cleanly above raised meadow pillows
+   * (~0.034), full-cell bases (BASE.top), water waves, and walls/blocks.
    */
   private markY(i: number): number {
     const cell = this.board?.cells[i];
-    if (cell?.struct === 'wall') return cell.base === 'water' ? LEVEL.water : 0;
-    return this.surfaceY(i);
+    if (!cell) return BASE.top;
+    if (cell.struct === 'wall')
+      return cell.base === 'water' ? LEVEL.water : BASE.top;
+    if (cell.struct === 'block') return LEVEL.blockTop;
+    if (cell.base === 'water') return LEVEL.water;
+    return Math.max(this.standY(i), BASE.top);
   }
 
   private surfaceY(i: number): number {
@@ -629,15 +760,14 @@ export class Diorama {
     this.fit();
   }
 
-  /** Fits the board into the area between the UI insets. */
-  private fit(): void {
+  /** Updates camera and sun positions for the current azimuth (no DOM reads). */
+  private applyOrbit(): void {
     const el = Math.PI / 2 - THREE.MathUtils.degToRad(CAMERA.elevationDeg);
-    const dir = new THREE.Vector3().setFromSphericalCoords(
-      30,
+    this.camera.position.setFromSphericalCoords(
+      this.cameraDist,
       el,
       this.azimuth
     );
-    this.camera.position.copy(dir);
     this.camera.lookAt(0, 0, 0);
     this.camera.updateMatrixWorld();
     // Sun at the upper left of the screen, whatever way the board faces.
@@ -648,6 +778,25 @@ export class Diorama {
       Math.sin(a) * LIGHT.sunLeft - Math.cos(a) * LIGHT.sunBack
     );
     this.terrain?.aimShadow(this.sun.position);
+  }
+
+  /**
+   * Fits the board's rotation-invariant bounding cylinder into the free area
+   * between UI insets, so spinning 360° never causes scale pumping.
+   */
+  private fit(): void {
+    const el = Math.PI / 2 - THREE.MathUtils.degToRad(CAMERA.elevationDeg);
+    const radius = ((this.board?.size ?? 5) / 2 + 0.05) * Math.SQRT2;
+    const dir = new THREE.Vector3().setFromSphericalCoords(1, el, 0);
+    const extrema: THREE.Vector3[] = [];
+    for (const y of [LEVEL.slabBottom, 0.9]) {
+      extrema.push(
+        new THREE.Vector3(radius, y, 0),
+        new THREE.Vector3(-radius, y, 0),
+        new THREE.Vector3(0, y, radius),
+        new THREE.Vector3(0, y, -radius)
+      );
+    }
 
     const canvas = this.opts.canvas;
     const W = canvas.clientWidth || window.innerWidth;
@@ -659,19 +808,18 @@ export class Diorama {
     const cam = this.camera;
     cam.aspect = W / H;
     cam.clearViewOffset();
-    // Pull the camera back along its view line until the board's bounds fit
-    // the free area; with a long lens the bounds scale almost exactly with
-    // distance, so a few passes converge.
+    // Pull the camera back along its view line until the cylinder fits the
+    // free area; identical for every azimuth.
     let dist = 30;
     let box = { x0: 0, x1: 0, y0: 0, y1: 0 };
     for (let pass = 0; pass < 4; pass++) {
-      cam.position.copy(dir).setLength(dist);
+      cam.position.copy(dir).multiplyScalar(dist);
       cam.lookAt(0, 0, 0);
       cam.updateMatrixWorld();
       cam.updateProjectionMatrix();
       box = { x0: Infinity, x1: -Infinity, y0: Infinity, y1: -Infinity };
-      for (const corner of this.boardCorners()) {
-        const p = corner.project(cam);
+      for (const pt of extrema) {
+        const p = pt.clone().project(cam);
         const px = ((p.x + 1) / 2) * W;
         const py = ((1 - p.y) / 2) * H;
         box.x0 = Math.min(box.x0, px);
@@ -681,10 +829,19 @@ export class Diorama {
       }
       dist *= Math.max((box.x1 - box.x0) / availW, (box.y1 - box.y0) / availH);
     }
+    this.cameraDist = dist;
     // Slide the frame so the board's centre sits in the middle of the free area.
     const targetY = insets.top + pad + availH / 2;
-    cam.setViewOffset(W, H, (box.x0 + box.x1) / 2 - W / 2, (box.y0 + box.y1) / 2 - targetY, W, H);
-    this.camera.updateProjectionMatrix();
+    cam.setViewOffset(
+      W,
+      H,
+      (box.x0 + box.x1) / 2 - W / 2,
+      (box.y0 + box.y1) / 2 - targetY,
+      W,
+      H
+    );
+    cam.updateProjectionMatrix();
+    this.applyOrbit();
   }
 }
 

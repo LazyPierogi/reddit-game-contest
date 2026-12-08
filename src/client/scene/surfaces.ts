@@ -258,125 +258,150 @@ const footing: Paint = (c, b, rnd, s) => {
   }
 };
 
-/** Pale gravel: many small pebbles, sun-warm. */
+/** Pale gravel: plump creamy-ivory river pebbles packed tightly with warm tan joints. */
 const gravel: Paint = (c, b, rnd, s) => {
-  c.fillStyle = '#cdb994';
+  c.fillStyle = '#c29a6c';
   c.fillRect(0, 0, s, s);
-  b.fillStyle = '#3a3a3a';
+  b.fillStyle = '#262626';
   b.fillRect(0, 0, s, s);
-  const tones = ['#e6d8bd', '#e0d0b2', '#dacaa9', '#ebdfc6', '#d6c5a4'];
-  for (let k = 0; k < 230; k++) {
+  const tones = ['#f6e6cd', '#efd9b8', '#e7cca4', '#faedd8', '#e2c59c'];
+  for (let k = 0; k < 350; k++) {
     const x = rnd() * s;
     const y = rnd() * s;
-    const r = 6.5 + rnd() * 6;
+    const r = 8 + rnd() * 7;
     const tone = pick(rnd, tones);
     const rot = rnd() * Math.PI;
     const seed = rnd() * 1e9;
     wrapped(s, x, y, r, (px, py) => {
       pebble(c, px, py, r, r * 0.8, rot, random(seed), 7);
-      litFill(c, px, py, r, tone, shade(tone, 1.06), shade(tone, 0.9));
+      litFill(c, px, py, r, tone, shade(tone, 1.07), shade(tone, 0.86));
+      c.strokeStyle = 'rgba(138,100,60,0.42)';
+      c.lineWidth = 1.4;
+      c.stroke();
       pebble(b, px, py, r, r * 0.8, rot, random(seed), 7);
-      domeFill(b, px, py, r, 230);
+      domeFill(b, px, py, r, 242);
     });
   }
 };
 
-/** Packed earth: warm brown, pressed flat, a few pebbles. */
+/** Packed earth: sun-baked warm honey-terracotta dirt with pressed pebbles. */
 const earth: Paint = (c, b, rnd, s) => {
-  c.fillStyle = '#b07f52';
+  c.fillStyle = '#c48648';
   c.fillRect(0, 0, s, s);
-  b.fillStyle = '#808080';
+  b.fillStyle = '#7c7c7c';
   b.fillRect(0, 0, s, s);
-  for (let k = 0; k < 40; k++) {
+  for (let k = 0; k < 44; k++) {
     const x = rnd() * s;
     const y = rnd() * s;
     const r = 14 + rnd() * 28;
-    const tone = rnd() < 0.5 ? 'rgba(196,146,96,0.35)' : 'rgba(140,96,60,0.3)';
+    const light = rnd() < 0.5;
     wrapped(s, x, y, r, (px, py) => {
       c.beginPath();
       c.arc(px, py, r, 0, Math.PI * 2);
-      c.fillStyle = tone;
+      const fg = c.createRadialGradient(px, py, 0, px, py, r);
+      fg.addColorStop(0, light ? 'rgba(222,166,102,0.34)' : 'rgba(148,94,48,0.28)');
+      fg.addColorStop(1, 'rgba(0,0,0,0)');
+      c.fillStyle = fg;
       c.fill();
     });
   }
-  speckle(c, rnd, s, 40, ['rgba(201,152,106,0.4)', 'rgba(154,109,69,0.35)'], 1.2, 2.6);
-  for (let k = 0; k < 14; k++) {
+  // Pressed clay soil dimples and warm grain.
+  speckle(c, rnd, s, 55, ['rgba(226,174,116,0.42)', 'rgba(156,100,52,0.34)'], 1.2, 3.0);
+  for (let k = 0; k < 28; k++) {
     const x = rnd() * s;
     const y = rnd() * s;
-    const r = 3 + rnd() * 4;
-    pebble(c, x, y, r, r * 0.8, rnd() * 3, rnd, 7);
-    litFill(c, x, y, r, '#d6c2a0', '#eadcc2', '#a8916f');
-    pebble(b, x, y, r, r * 0.8, 0, rnd, 7);
-    domeFill(b, x, y, r);
+    const r = 2.6 + rnd() * 3.8;
+    pebble(c, x, y, r, r * 0.78, rnd() * 3, rnd, 7);
+    litFill(c, x, y, r, '#e2cba4', '#f4e4c4', '#ad8a60');
+    pebble(b, x, y, r, r * 0.78, 0, rnd, 7);
+    domeFill(b, x, y, r, 210);
   }
 };
 
-/** Lush, darker green: dense rounded leaves. */
+/** Lush, darker green: plush sculpted carpet of overlapping teardrop clay leaves. */
 const lush: Paint = (c, b, rnd, s) => {
-  c.fillStyle = '#647837';
+  c.fillStyle = '#476321';
   c.fillRect(0, 0, s, s);
-  b.fillStyle = '#303030';
+  b.fillStyle = '#202020';
   b.fillRect(0, 0, s, s);
-  const tones = ['#5f8434', '#6b913b', '#50752d', '#789c44', '#5a7f31'];
-  // Darker pockets between leaf clusters.
-  for (let k = 0; k < 26; k++) {
+  const tones = ['#6a8c2e', '#789c36', '#5c7e27', '#86aa3e', '#65882c'];
+  // Overlapping chunky teardrop leaves with dark shadowed seams, matching the
+  // carved clay leaf carpet under the bush and reeds in docs/art/render-target.png.
+  for (let k = 0; k < 175; k++) {
     const x = rnd() * s;
     const y = rnd() * s;
-    const r = 12 + rnd() * 16;
-    wrapped(s, x, y, r, (px, py) => {
-      c.beginPath();
-      c.arc(px, py, r, 0, Math.PI * 2);
-      c.fillStyle = 'rgba(40,62,22,0.22)';
-      c.fill();
-    });
-  }
-  for (let k = 0; k < 220; k++) {
-    const x = rnd() * s;
-    const y = rnd() * s;
-    const r = 7 + rnd() * 8;
+    const rx = 10 + rnd() * 9;
+    const ry = rx * (0.64 + rnd() * 0.14);
     const tone = pick(rnd, tones);
-    const rot = rnd() * Math.PI;
-    wrapped(s, x, y, r, (px, py) => {
+    const rot = rnd() * Math.PI * 2;
+    wrapped(s, x, y, rx + 3, (px, py) => {
+      c.save();
+      c.translate(px, py);
+      c.rotate(rot);
       c.beginPath();
-      c.ellipse(px, py, r, r * 0.62, rot, 0, Math.PI * 2);
-      litFill(c, px, py, r, tone, shade(tone, 1.16), shade(tone, 0.78));
+      c.moveTo(-rx, 0);
+      c.quadraticCurveTo(-rx * 0.1, -ry * 1.15, rx, 0);
+      c.quadraticCurveTo(-rx * 0.1, ry * 1.15, -rx, 0);
+      c.closePath();
+      litFill(c, -rx * 0.1, -ry * 0.15, rx * 1.1, tone, shade(tone, 1.2), shade(tone, 0.72));
+      c.strokeStyle = 'rgba(38,56,16,0.45)';
+      c.lineWidth = 1.6;
+      c.stroke();
+      c.restore();
+
+      b.save();
+      b.translate(px, py);
+      b.rotate(rot);
       b.beginPath();
-      b.ellipse(px, py, r, r * 0.62, rot, 0, Math.PI * 2);
-      domeFill(b, px, py, r, 200 + Math.floor(rnd() * 55));
+      b.moveTo(-rx, 0);
+      b.quadraticCurveTo(-rx * 0.1, -ry * 1.15, rx, 0);
+      b.quadraticCurveTo(-rx * 0.1, ry * 1.15, -rx, 0);
+      b.closePath();
+      domeFill(b, 0, 0, rx, 220 + Math.floor(rnd() * 35));
+      b.restore();
     });
   }
 };
 
-/** Mossy floor under a tree, with a few fallen leaves. */
+/** Soft sunlit mossy floor under a tree: lush feathered meadow moss & clay tufts. */
 const litter: Paint = (c, b, rnd, s) => {
-  c.fillStyle = '#7b8a40';
+  c.fillStyle = '#9aa84f';
   c.fillRect(0, 0, s, s);
-  b.fillStyle = '#606060';
+  b.fillStyle = '#686868';
   b.fillRect(0, 0, s, s);
-  const moss = ['#86964a', '#728238', '#8f9e52', '#6c7c35'];
-  for (let k = 0; k < 130; k++) {
+  const moss = ['#a9b75b', '#8e9e45', '#b4bf64', '#84953f'];
+  for (let k = 0; k < 110; k++) {
     const x = rnd() * s;
     const y = rnd() * s;
-    const r = 8 + rnd() * 12;
+    const r = 12 + rnd() * 18;
     const tone = pick(rnd, moss);
     wrapped(s, x, y, r, (px, py) => {
       c.beginPath();
       c.arc(px, py, r, 0, Math.PI * 2);
-      litFill(c, px, py, r, tone, shade(tone, 1.1), shade(tone, 0.85));
+      const fg = c.createRadialGradient(px - r * 0.2, py - r * 0.2, 0, px, py, r);
+      fg.addColorStop(0, shade(tone, 1.08));
+      fg.addColorStop(0.65, tone);
+      fg.addColorStop(1, 'rgba(154,168,79,0)');
+      c.fillStyle = fg;
+      c.fill();
       b.beginPath();
-      b.arc(px, py, r, 0, Math.PI * 2);
-      domeFill(b, px, py, r, 200);
+      b.arc(px, py, r * 0.75, 0, Math.PI * 2);
+      domeFill(b, px, py, r * 0.75, 175);
     });
   }
-  const leaves = ['#c98a3e', '#b5672f', '#d9a24c', '#a65a2c'];
-  for (let k = 0; k < 12; k++) {
+  // Soft carved moss speckles like hand-sculpted grass clay around the roots.
+  for (let k = 0; k < 55; k++) {
     const x = rnd() * s;
     const y = rnd() * s;
-    const r = 5 + rnd() * 3;
-    c.beginPath();
-    c.ellipse(x, y, r, r * 0.5, rnd() * Math.PI, 0, Math.PI * 2);
-    c.fillStyle = pick(rnd, leaves);
-    c.fill();
+    const rx = 5 + rnd() * 6;
+    const ry = rx * 0.6;
+    const rot = rnd() * Math.PI;
+    wrapped(s, x, y, rx + 2, (px, py) => {
+      c.beginPath();
+      c.ellipse(px, py, rx, ry, rot, 0, Math.PI * 2);
+      c.fillStyle = rnd() < 0.5 ? 'rgba(182,196,94,0.35)' : 'rgba(104,124,42,0.28)';
+      c.fill();
+    });
   }
 };
 
@@ -584,9 +609,9 @@ const side: Paint = (c, b, rnd, s) => {
   c.fillRect(0, band, s, s - band);
 };
 
-/** Cream lime plaster: soft mottles, hand-trowelled. */
+/** Cream lime plaster: warm butter-bisque mottles, hand-trowelled. */
 const plaster: Paint = (c, b, rnd, s) => {
-  c.fillStyle = '#f7e5c7';
+  c.fillStyle = '#f8e2b8';
   c.fillRect(0, 0, s, s);
   b.fillStyle = '#808080';
   b.fillRect(0, 0, s, s);
@@ -600,7 +625,7 @@ const plaster: Paint = (c, b, rnd, s) => {
       c.arc(px, py, r, 0, Math.PI * 2);
       // Feathered: soft radial falloff, no hard rim.
       const fg = c.createRadialGradient(px, py, 0, px, py, r);
-      fg.addColorStop(0, light ? 'rgba(255,244,222,0.3)' : 'rgba(220,186,138,0.18)');
+      fg.addColorStop(0, light ? 'rgba(255,246,220,0.34)' : 'rgba(216,172,110,0.24)');
       fg.addColorStop(1, 'rgba(0,0,0,0)');
       c.fillStyle = fg;
       c.fill();
@@ -615,15 +640,15 @@ const plaster: Paint = (c, b, rnd, s) => {
   }
 };
 
-/** Thick honey thatch: straw strands in overlapping courses. */
+/** Thick honey thatch: warm golden straw strands in overlapping courses. */
 const thatch: Paint = (c, b, rnd, s) => {
-  c.fillStyle = '#dca048';
+  c.fillStyle = '#e3a542';
   c.fillRect(0, 0, s, s);
   b.fillStyle = '#404040';
   b.fillRect(0, 0, s, s);
   const courses = 4;
   const h = s / courses;
-  const straw = ['#e5ae55', '#f0bf69', '#e9b55e', '#dda650', '#f3c772'];
+  const straw = ['#eba947', '#f5c768', '#efb857', '#dc9938', '#f8d27a'];
   for (let r = 0; r < courses; r++) {
     for (let k = 0; k < 85; k++) {
       const x = rnd() * s;

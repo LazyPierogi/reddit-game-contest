@@ -26,6 +26,7 @@ import {
   type Tool,
 } from '../shared/engine.ts';
 import { init, loggedIn, onReddit, save, share } from './net.ts';
+import { createToolIcon } from './icons.ts';
 import { perfHud, SPIKE_HUD } from './perf.ts';
 import { Diorama } from './scene/diorama.ts';
 import { bringToLife, placeIdle } from './scene/life.ts';
@@ -70,8 +71,6 @@ const ui = {
   undo: $<HTMLButtonElement>('undo'),
   restart: $<HTMLButtonElement>('restart'),
   speed: $<HTMLButtonElement>('speed'),
-  rotateLeft: $<HTMLButtonElement>('rotate-left'),
-  rotateRight: $<HTMLButtonElement>('rotate-right'),
   life: $<HTMLButtonElement>('life'),
   result: $('result'),
   resultText: $('result-text'),
@@ -172,10 +171,6 @@ function buildLabels(board: Board): void {
           text = cell.who ?? 'Home';
           dot = whoHex(cell.who);
           height = 1.05;
-          break;
-        case 'bakery':
-          text = 'Bakery';
-          height = 1.0;
           break;
         case 'spring':
           text = 'Spring';
@@ -398,12 +393,14 @@ function renderTray(): void {
       const left = remaining(puzzle, state, t);
       b.disabled = left <= 0 || busy;
       b.setAttribute('aria-pressed', String(tool === t));
-      const name = document.createElement('span');
-      name.textContent = TOOL_LABEL[t];
+      b.setAttribute('aria-label', `${TOOL_LABEL[t]} (${left} left)`);
+      b.title = TOOL_LABEL[t];
+      const icon = createToolIcon(t);
       const count = document.createElement('span');
       count.className = 'count';
+      count.setAttribute('aria-hidden', 'true');
       count.textContent = `×${left}`;
-      b.append(name, count);
+      b.append(icon, count);
       b.addEventListener('click', () => selectTool(tool === t ? null : t));
       return b;
     })
@@ -411,7 +408,6 @@ function renderTray(): void {
   ui.undo.disabled = busy || actions.length === 0;
   ui.restart.disabled = busy || actions.length === 0;
   ui.life.disabled = busy;
-  ui.rotateLeft.disabled = ui.rotateRight.disabled = busy;
 }
 
 function selectTool(next: Tool | null): void {
@@ -568,24 +564,95 @@ async function shareShot(): Promise<void> {
 
 // ---------------------------------------------------------------- input
 
-let down: { x: number; y: number; t: number } | null = null;
+const ORBIT_RAD_PER_PX = 0.0075;
+const DRAG_THRESHOLD_PX = 8;
+
+type DragState = {
+  id: number;
+  x0: number;
+  y0: number;
+  x: number;
+  t0: number;
+  t: number;
+  dragging: boolean;
+  vel: number;
+};
+
+let drag: DragState | null = null;
+
+function refreshIdleAfterOrbit(): void {
+  if (!busy && ui.result.hidden) resetScene();
+}
+
 ui.canvas.addEventListener('pointerdown', (e) => {
-  down = { x: e.clientX, y: e.clientY, t: performance.now() };
+  if (!e.isPrimary) return;
+  if (e.pointerType === 'mouse' && e.button !== 0) return;
+  diorama.stopOrbit();
+  const now = performance.now();
+  drag = {
+    id: e.pointerId,
+    x0: e.clientX,
+    y0: e.clientY,
+    x: e.clientX,
+    t0: now,
+    t: now,
+    dragging: false,
+    vel: 0,
+  };
 });
-ui.canvas.addEventListener('pointerup', (e) => {
-  if (!down) return;
-  const dx = e.clientX - down.x;
-  const dy = e.clientY - down.y;
-  const quick = performance.now() - down.t < 700;
-  down = null;
-  if (Math.hypot(dx, dy) < 10 && quick) {
+
+ui.canvas.addEventListener('pointermove', (e) => {
+  if (!drag || e.pointerId !== drag.id) return;
+  const now = performance.now();
+  if (!drag.dragging) {
+    if (Math.hypot(e.clientX - drag.x0, e.clientY - drag.y0) < DRAG_THRESHOLD_PX)
+      return;
+    drag.dragging = true;
+    ui.canvas.classList.add('grabbing');
+    try {
+      ui.canvas.setPointerCapture(e.pointerId);
+    } catch {
+      // Synthetic pointer events in automated tests may not support capture.
+    }
+    drag.x = e.clientX;
+    drag.t = now;
+    return;
+  }
+  const dx = e.clientX - drag.x;
+  const dt = Math.max(0.004, (now - drag.t) / 1000);
+  const deltaAz = -dx * ORBIT_RAD_PER_PX;
+  diorama.orbitBy(deltaAz);
+  drag.vel = drag.vel * 0.55 + (deltaAz / dt) * 0.45;
+  drag.x = e.clientX;
+  drag.t = now;
+});
+
+function endDrag(e: PointerEvent, allowTap: boolean): void {
+  if (!drag || e.pointerId !== drag.id) return;
+  const cur = drag;
+  drag = null;
+  ui.canvas.classList.remove('grabbing');
+  try {
+    if (ui.canvas.hasPointerCapture(e.pointerId))
+      ui.canvas.releasePointerCapture(e.pointerId);
+  } catch {
+    // Ignore when capture was not held.
+  }
+  const now = performance.now();
+  if (cur.dragging) {
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const coastVel = reduced || now - cur.t > 90 ? 0 : cur.vel;
+    diorama.flingOrbit(coastVel, refreshIdleAfterOrbit);
+    return;
+  }
+  if (allowTap && now - cur.t0 < 700) {
     const cell = diorama.cellAt(e.clientX, e.clientY);
     if (cell !== null) tapCell(cell);
-  } else if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5 && !busy) {
-    void turn(dx > 0 ? -1 : 1);
   }
-});
-ui.canvas.addEventListener('pointercancel', () => (down = null));
+}
+
+ui.canvas.addEventListener('pointerup', (e) => endDrag(e, true));
+ui.canvas.addEventListener('pointercancel', (e) => endDrag(e, false));
 
 ui.undo.addEventListener(
   'click',
@@ -596,11 +663,16 @@ ui.speed.addEventListener('click', () => setSpeed(diorama.runSpeed === 1));
 /** Turns the board; waiting walkers step to the side that faces the camera. */
 async function turn(dir: 1 | -1): Promise<void> {
   await diorama.rotate(dir);
-  if (!busy && ui.result.hidden) resetScene();
+  refreshIdleAfterOrbit();
 }
 
-ui.rotateLeft.addEventListener('click', () => void turn(1));
-ui.rotateRight.addEventListener('click', () => void turn(-1));
+window.addEventListener('keydown', (e) => {
+  if (e.target instanceof HTMLButtonElement || e.target instanceof HTMLInputElement)
+    return;
+  if (e.key === 'ArrowLeft') void turn(1);
+  else if (e.key === 'ArrowRight') void turn(-1);
+});
+
 ui.life.addEventListener('click', () => void live());
 ui.share.addEventListener('click', () => void shareShot());
 

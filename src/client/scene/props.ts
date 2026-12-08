@@ -11,6 +11,11 @@ import {
 } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Ground, StructKind } from '../../shared/engine.ts';
 import { ACTOR, BASE, LEVEL, PALETTE } from './look.ts';
+import { buildBreadCrest, buildHangingSign, buildThatchDome } from './bakery.ts';
+import { buildBoulder } from './boulder.ts';
+import { buildBush, buildReeds } from './flora.ts';
+import { buildTree } from './tree.ts';
+import { buildWall } from './wall.ts';
 import {
   foamFade,
   random,
@@ -34,18 +39,17 @@ export const propSignature = (s: PropSpec) =>
 
 /** Shape constants that tune the look, grouped by object. */
 const SHAPE = {
-  /** Toy cottage: walls fill about 70% of the cell and stand as high as wide. */
-  cottage: { w: 0.7, h: 0.62, d: 0.65, rise: 0.27, overhang: 0.04 },
-  bakery: { w: 0.76, h: 0.6, d: 0.64, rise: 0.28, overhang: 0.1 },
-  mill: { w: 0.66, h: 0.58, d: 0.58, rise: 0.22, overhang: 0.06 },
+  /** Toy cottage: walls fill about 70% of the cell and stand snug and tall. */
+  cottage: { w: 0.68, h: 0.58, d: 0.64, rise: 0.32, overhang: 0.055 },
+  bakery: { w: 0.78, h: 0.52, d: 0.72, rise: 0.36, overhang: 0.08 },
+  mill: { w: 0.66, h: 0.58, d: 0.58, rise: 0.24, overhang: 0.06 },
   wheel: { radius: 0.34, width: 0.2, paddles: 10, y: 0.08, z: 0.62 },
   wall: { thick: 0.26, top: 0.4, courses: 3, opening: 0.34, archTop: 0.64 },
   /** Soft plaster body: rounded edges, a slight taper, gentle hand-made waves. */
-  body: { radius: 0.14, taper: 0.05, wave: 0.018 },
-  /** Chunky roof: a thick slab under rows of soft, overlapping tiles. */
-  roof: { slab: 0.055, tile: 0.18, tileThick: 0.085, gap: 0.007, lift: 0.004, kick: 0.05, ridge: 0.06 },
-  thatch: { thick: 0.18, roll: 0.1, ridge: 0.1, wave: 0.014, bundle: 0.15, droop: 0.06 },
-  door: { w: 0.28, h: 0.39 },
+  body: { radius: 0.12, taper: 0.04, wave: 0.014 },
+  /** Chunky roof: thick slab under 4 rows of plump, softly rounded clay tiles. */
+  roof: { slab: 0.048, tile: 0.192, rowStep: 0.145, tileThick: 0.066, gap: 0.009, lift: 0.004, kick: 0.07, ridge: 0.056 },
+  door: { w: 0.28, h: 0.38 },
   /** Home: a little bigger than a plain house, so it reads as someone's. */
   homeScale: 1.05,
 } as const;
@@ -92,6 +96,44 @@ function painted(
     joinFamily(m, `${kind}|${bump}`);
   }
   return m;
+}
+
+/** Warm cream plaster for cottages and bakery: subtle warm bounce keeps shadows creamy. */
+let warmPlasterMat: THREE.MeshStandardMaterial | null = null;
+function warmPlaster(): THREE.MeshStandardMaterial {
+  if (!warmPlasterMat) {
+    const s = surface('plaster');
+    warmPlasterMat = new THREE.MeshStandardMaterial({
+      color: 0xfff6e3,
+      map: s.map,
+      bumpMap: s.bump,
+      bumpScale: 0.5,
+      roughness: 0.88,
+      metalness: 0,
+      emissive: 0x45280e,
+      emissiveIntensity: 0.09,
+    });
+  }
+  return warmPlasterMat;
+}
+
+let thatchDomeMat: THREE.MeshStandardMaterial | null = null;
+function thatchMaterial(): THREE.MeshStandardMaterial {
+  if (!thatchDomeMat) {
+    const s = surface('thatch');
+    thatchDomeMat = new THREE.MeshStandardMaterial({
+      color: 0xfff4dd,
+      vertexColors: true,
+      map: s.map,
+      bumpMap: s.bump,
+      bumpScale: 0.72,
+      roughness: 0.9,
+      metalness: 0,
+      emissive: 0x422508,
+      emissiveIntensity: 0.07,
+    });
+  }
+  return thatchDomeMat;
 }
 
 function geo(
@@ -206,10 +248,6 @@ const archFrame = (wo: number, ho: number, wi: number, hi: number, depth: number
       curveSegments: 6,
     });
   });
-
-/** Capsule lying along y (rotate it); `len` is the full length with the caps. */
-const capsule = (r: number, len: number) =>
-  geo(`ca${r},${len}`, () => new THREE.CapsuleGeometry(r, Math.max(0.001, len - 2 * r), 4, 14));
 
 /**
  * Soft box: really rounded edges plus inner vertices on every face, so it can
@@ -421,27 +459,32 @@ function onSlope(
  * rounded ridge. `len` is the ridge length, `half` the reach from ridge to
  * eave, `rise` the height of the slab's underside.
  */
-/** Roof tile: a rounded slab with a shallow crown across its width, a little
- *  darker at the upper end where the next row overlaps it. */
-const crownedTile = (w: number, th: number, l: number) =>
-  geo(`tile${w},${th},${l}`, () => {
-    const box = new RoundedBoxGeometry(w, th, l, 1, 0.05);
+/** Roof tile: plump, chunky hand-pressed clay tile with soft rounded bevels,
+ *  shared via quantized sizes across cottages and mills for light geometry. */
+const crownedTile = (w: number, th: number, l: number) => {
+  const qw = Math.round(w * 50) / 50;
+  const qth = Math.round(th * 100) / 100;
+  const ql = Math.round(l * 50) / 50;
+  return geo(`tile${qw},${qth},${ql}`, () => {
+    const r = Math.min(0.028, qth * 0.46, qw * 0.28);
+    const box = new RoundedBoxGeometry(qw, qth, ql, 1, r);
     box.deleteAttribute('normal');
     box.deleteAttribute('uv');
-    const g = mergeVertices(box); // shared vertices: smooth crown, no facets
+    const g = mergeVertices(box); // shared vertices: smooth chunky crown, low tris
     const p = g.getAttribute('position') as THREE.BufferAttribute;
     const col = new Float32Array(p.count * 3);
     for (let i = 0; i < p.count; i++) {
-      const u = (2 * p.getX(i)) / w;
-      p.setY(i, p.getY(i) + th * 0.35 * (1 - u * u));
-      // z < 0 is up the slope, under the row above.
-      const shade = 1 - 0.18 * Math.max(0, -p.getZ(i) / (l / 2));
+      const u = (2 * p.getX(i)) / qw;
+      p.setY(i, p.getY(i) + qth * 0.28 * (1 - u * u));
+      // z < 0 is up the slope, tucked under the row above.
+      const shade = 1.03 - 0.24 * Math.max(0, -p.getZ(i) / (ql / 2));
       col.set([shade, shade, shade], i * 3);
     }
     g.setAttribute('color', new THREE.BufferAttribute(col, 3));
     g.computeVertexNormals();
     return g;
   });
+};
 
 function tileRoof(
   len: number,
@@ -454,17 +497,18 @@ function tileRoof(
   const g = new THREE.Group();
   const slope = Math.hypot(half, rise);
   const a = Math.atan2(rise, half);
-  const rows = Math.max(3, Math.round(slope / R.tile));
+  // Same chunky 3-4 row / 4-column hand-laid rhythm on both cottages and mills.
+  const rows = Math.max(3, Math.min(4, Math.round(slope / R.rowStep)));
   const cols = Math.max(4, Math.round(len / R.tile));
   const tw = len / cols;
   const rowLen = slope / rows;
-  const tones = [PALETTE.roof, 0xd27b5f, 0xdc8a6e, 0xcf775b];
+  const tones = [PALETTE.roof, 0xe17643, 0xcf5d31, 0xe6814c];
   for (const s of [1, -1] as const) {
     const [sy, sz] = onSlope(s, a, ridgeY, slope / 2, R.slab / 2);
     g.add(
       part(
-        softBox(+(len + 0.02).toFixed(3), R.slab, +(slope + 0.02).toFixed(3), 0.03, { uv: 'slab' }),
-        0xa84a2e,
+        softBox(+(len + 0.02).toFixed(3), R.slab, +(slope + 0.02).toFixed(3), 0.024, { uv: 'slab' }),
+        0x9c3e20,
         0,
         sy,
         sz,
@@ -472,42 +516,50 @@ function tileRoof(
       )
     );
     for (let r = 0; r < rows; r++) {
-      const d = (r + 0.58) * rowLen; // from the ridge, down the slope
-      const [y, z] = onSlope(s, a, ridgeY, d, R.slab + R.tileThick / 2 + R.lift);
-      // Running bond: odd rows start with a half tile, and every row stops
-      // flush with the gable ends.
+      const d = (r + 0.56) * rowLen; // from the ridge, down the slope
+      // Running bond: odd rows start with a half tile, flush with gable ends.
       const off = (r % 2) * 0.5;
-      const edge = len / 2 - 0.01;
+      const edge = len / 2 - 0.008;
       for (let k = 0; k <= cols; k++) {
         const x0 = Math.max(-edge, -len / 2 + (k - off) * tw);
         const x1 = Math.min(edge, -len / 2 + (k + 1 - off) * tw);
-        const w = +(x1 - x0 - R.gap).toFixed(3);
-        if (w < tw * 0.3) continue;
-        // Hand-pressed: each tile a little plumper or thinner than the next.
-        const th = +(R.tileThick * (0.9 + rnd() * 0.25)).toFixed(3);
+        const w = x1 - x0 - R.gap;
+        if (w < tw * 0.32) continue;
+        // Hand-laid clay charm: plump quantized thickness & organic nudge/tilt.
+        const th = R.tileThick * (rnd() < 0.5 ? 0.94 : 1.08);
+        const [y, z] = onSlope(
+          s,
+          a,
+          ridgeY,
+          d + jitter(rnd, 0.008),
+          R.slab + th / 2 + R.lift + jitter(rnd, 0.004)
+        );
         g.add(
           part(
-            crownedTile(w, th, +(rowLen * (1.26 + rnd() * 0.06)).toFixed(3)),
+            crownedTile(w, th, rowLen * (rnd() < 0.5 ? 1.14 : 1.2)),
             tones[Math.floor(rnd() * tones.length)]!,
             (x0 + x1) / 2,
             y,
             z,
-            // Hand-laid: each tile tips and rolls a little.
-            [s * (a + R.kick) + jitter(rnd, 0.012), jitter(rnd, 0.01), jitter(rnd, 0.012)]
+            [
+              s * (a + R.kick) + jitter(rnd, 0.028),
+              jitter(rnd, 0.018),
+              jitter(rnd, 0.024),
+            ]
           )
         );
       }
     }
   }
-  // Rounded ridge of capping tiles, a little proud of the slabs.
+  // Clean chunky terracotta ridge roll.
   const caps = Math.max(4, Math.round(len / 0.15));
-  const cy = ridgeY + R.slab / Math.cos(a) + 0.012;
+  const cy = ridgeY + R.slab / Math.cos(a) + 0.008;
   for (let k = 0; k < caps; k++) {
     const x = -len / 2 + (k + 0.5) * (len / caps);
     g.add(
       part(
-        cyl(R.ridge * 0.88, R.ridge, +(len / caps - 0.02).toFixed(3), 12),
-        0xc56a4e,
+        cyl(R.ridge * 0.9, R.ridge, +(len / caps - 0.012).toFixed(3), 12),
+        0xc8582c,
         x,
         cy,
         0,
@@ -515,70 +567,7 @@ function tileRoof(
       )
     );
   }
-  for (const sx of [-1, 1]) g.add(part(blob(R.ridge * 0.98), 0xc56a4e, (sx * len) / 2, cy, 0));
-  return g;
-}
-
-/** Thick, puffy honey thatch: soft slabs, rolled eaves and a fat rolled ridge. */
-function thatchRoof(
-  len: number,
-  half: number,
-  rise: number,
-  ridgeY: number
-): THREE.Group {
-  const T = SHAPE.thatch;
-  const g = new THREE.Group();
-  const slope = Math.hypot(half, rise);
-  const a = Math.atan2(rise, half);
-  const mat = painted('thatch', 0xffffff, 0.8);
-  for (const s of [1, -1] as const) {
-    const [y, z] = onSlope(s, a, ridgeY, slope / 2 + 0.02, T.thick / 2 - 0.015);
-    // The cap droops toward the eave and curls lower at the corners.
-    const L = +(len + 0.1).toFixed(3);
-    const D = +(slope + 0.06).toFixed(3);
-    const cap = softBox(L, T.thick, D, T.thick * 0.45, {
-      wave: T.wave,
-      variant: s > 0 ? 1 : 2,
-      uv: 'slab',
-    }).clone();
-    const cp = cap.getAttribute('position') as THREE.BufferAttribute;
-    for (let i = 0; i < cp.count; i++) {
-      const down = Math.max(0, (s * cp.getZ(i)) / (D / 2));
-      const side = Math.abs(cp.getX(i)) / (L / 2);
-      cp.setY(i, cp.getY(i) - T.droop * down * down * (1 + 1.2 * side ** 4));
-    }
-    cap.computeVertexNormals();
-    g.add(part(cap, mat, 0, y, z, [s * a, 0, 0]));
-    // Scalloped eave: overlapping rounded bundles hang over the walls.
-    const [ey0, ez] = onSlope(s, a, ridgeY, slope + 0.035, T.thick * 0.4);
-    const ey = ey0 - T.droop * 0.55;
-    const bundles = Math.max(4, Math.round((len + 0.06) / T.bundle));
-    const bw = (len + 0.06) / bundles;
-    for (let k = 0; k < bundles; k++) {
-      const x = -(len + 0.06) / 2 + (k + 0.5) * bw;
-      const drop = (k % 2) * 0.01 + ((k * 7) % 3) * 0.006;
-      // Long bundles laid along the slope, so they run up into the cap.
-      const up = 0.04; // pulled up the slope, so the bundles merge into the cap
-      const m = part(
-        blob(T.roll),
-        mat,
-        x,
-        ey - drop + 0.02 + up * Math.sin(a),
-        ez - s * (0.03 + up * Math.cos(a)),
-        [s * a, 0, 0]
-      );
-      m.scale.set((bw * 0.68) / T.roll, 0.85 + ((k * 5) % 3) * 0.04, 2.0 + ((k * 3) % 2) * 0.2);
-      g.add(m);
-    }
-  }
-  // Ridge: a few overlapping straw bundles, not one straight roll.
-  const parts = 3;
-  const seg = (len + 0.02) / parts;
-  for (let k = 0; k < parts; k++) {
-    const x = -(len + 0.02) / 2 + (k + 0.5) * seg;
-    const r = T.ridge * (k === 1 ? 1.08 : 0.96);
-    g.add(part(capsule(r, +(seg * 0.82).toFixed(3)), mat, x, ridgeY + T.thick * 0.7 + (k % 2) * 0.01, 0, [0, 0, Math.PI / 2 + (k - 1) * 0.04]));
-  }
+  for (const sx of [-1, 1]) g.add(part(blob(R.ridge * 0.96), 0xc8582c, (sx * len) / 2, cy, 0));
   return g;
 }
 
@@ -620,35 +609,35 @@ function window_(x: number, y: number, z: number, rotY = 0, scale = 1): THREE.Ob
   return g;
 }
 
-/** Big plaster chimney from the wall top `from` to `top`, with a brick cap. */
+/** Big plaster chimney from the wall top `from` to `top`, with a terracotta cap. */
 function chimney(x: number, z: number, from: number, top: number): THREE.Object3D[] {
   const h = +(top - from).toFixed(3);
+  const pMat = warmPlaster();
   return [
-    part(rbox(0.15, h, 0.15, 0.04), painted('plaster', 0xf0e0c4), x, from + h / 2, z),
+    part(rbox(0.15, h, 0.15, 0.036), pMat, x, from + h / 2, z),
     // Two plump cream courses just under the cap: a hand-built stack.
-    part(rbox(0.17, 0.05, 0.17, 0.022), painted('plaster', 0xf3e4c8), x, top - 0.065, z),
-    part(rbox(0.165, 0.045, 0.165, 0.02), painted('plaster', 0xeedcbc), x, top - 0.115, z),
-    part(rbox(0.19, 0.065, 0.19, 0.024), 0xc4593a, x, top, z),
+    part(rbox(0.172, 0.048, 0.172, 0.02), pMat, x, top - 0.062, z),
+    part(rbox(0.166, 0.044, 0.166, 0.018), pMat, x, top - 0.11, z),
+    part(rbox(0.192, 0.065, 0.192, 0.022), 0xd46032, x, top, z),
     part(rbox(0.09, 0.02, 0.09, 0.008), 0x4a3020, x, top + 0.03, z),
   ];
 }
 
 /**
  * Cream plaster cottage, toy-like: the gable end faces front (+z) with the
- * door under it, like the target's cottages; tiles or thatch on top.
+ * door under it, like the target's cottages; crisp terracotta tiles on top.
  */
 function cottage(
   dims: { w: number; h: number; d: number; rise: number; overhang: number },
-  roof: 'tile' | 'thatch',
   seed: number
 ): THREE.Group {
   const rnd = random(seed * 31 + 7);
   const { w, h, d, rise, overhang } = dims;
   const B = SHAPE.body;
-  const plaster = painted('plaster', 0xffffff, 0.55);
+  const plaster = warmPlaster();
   const front = d / 2 + 0.004;
   const gableW = +(w * (1 - B.taper) - 0.02).toFixed(3);
-  const gableD = +(d * (1 - B.taper) - 0.02).toFixed(3);
+  const gableD = +(d * (1 - B.taper) - 0.025).toFixed(3);
   const g = group(
     part(
       softBox(w, h, d, B.radius, { taper: B.taper, wave: B.wave, variant: seed % 4 }),
@@ -659,55 +648,85 @@ function cottage(
     ),
     // Gable ends front and back: a prism under the roof, ridge along z.
     (() => {
-      const m = part(prism(gableD), plaster, 0, h + rise / 3 - 0.01, 0, [0, Math.PI / 2, 0]);
+      const m = part(prism(gableD), plaster, 0, h + rise / 3 - 0.012, 0, [0, Math.PI / 2, 0]);
       m.scale.set(1, rise / 1.5, gableW / Math.sqrt(3));
       return m;
     })(),
     // Stone plinth peeking out at the foot of the walls.
     part(rbox(+(w + 0.03).toFixed(3), 0.06, +(d + 0.03).toFixed(3), 0.025), PALETTE.stoneDark, 0, 0.03, 0),
-    ...door(w * 0.14, front),
-    window_(-w * 0.23, h * 0.58, front),
-    window_(0, h + rise * 0.3, gableD / 2 + 0.004),
-    window_(w / 2 + 0.004, h * 0.55, 0, Math.PI / 2, 1.3),
-    window_(-w / 2 - 0.004, h * 0.55, 0, -Math.PI / 2, 1.3)
+    ...door(w * 0.13, front),
+    window_(-w * 0.24, h * 0.56, front),
+    window_(0, h + rise * 0.34, gableD / 2 + 0.004, 0, 0.92),
+    window_(w / 2 + 0.004, h * 0.54, 0, Math.PI / 2, 1.25),
+    window_(-w / 2 - 0.004, h * 0.54, 0, -Math.PI / 2, 1.25)
   );
   const ridgeY = h + rise;
   const half = w / 2 + overhang;
   const len = d + overhang * 2;
   const roofRise = rise + (overhang * rise) / (w / 2);
-  const top = roof === 'tile' ? tileRoof(len, half, roofRise, ridgeY, rnd) : thatchRoof(len, half, roofRise, ridgeY);
+  const top = tileRoof(len, half, roofRise, ridgeY, rnd);
   top.rotation.y = Math.PI / 2;
   g.add(top);
-  g.add(...chimney(-w * 0.2, -d * 0.24, h, ridgeY + 0.25));
+  g.add(...chimney(-w * 0.2, -d * 0.24, h, ridgeY + 0.22));
   return g;
 }
 
 function house(seed: number): THREE.Group {
-  return cottage(SHAPE.cottage, 'tile', seed);
+  return cottage(SHAPE.cottage, seed);
 }
 
 function home(seed: number, who: string | null): THREE.Group {
-  const g = cottage(SHAPE.cottage, 'tile', seed);
+  const g = cottage(SHAPE.cottage, seed);
   g.scale.setScalar(SHAPE.homeScale);
   return group(g, flag(whoColor(who)));
 }
 
-/** Bakery: a broader cottage, puffy honey thatch, a hanging wooden sign. */
+/**
+ * Bakery: plump warm-cream hero cottage with a mushroom-cap honey thatch dome,
+ * chunky hanging shop sign, and a 3D golden scored artisan bread loaf crest on
+ * the roof so players recognise it instantly without needing a UI label.
+ */
 function bakery(seed: number): THREE.Group {
   const b = SHAPE.bakery;
-  const g = cottage(b, 'thatch', seed);
-  // Sign on a bracket from the front-left corner (no letters: a loaf).
-  const sx = -b.w / 2 - 0.03;
-  const sz = b.d / 2 + 0.02;
-  g.add(
-    part(rbox(0.025, 0.025, 0.22, 0.008), PALETTE.woodDark, sx, b.h * 0.92, sz + 0.09),
-    part(rbox(0.015, 0.06, 0.015, 0.004), PALETTE.woodDark, sx, b.h * 0.85, sz + 0.17),
-    part(rbox(0.024, 0.13, 0.17, 0.02), PALETTE.wood, sx, b.h * 0.73, sz + 0.14),
-    (() => {
-      const loaf = part(blob(0.045), PALETTE.gold, sx - 0.016, b.h * 0.73, sz + 0.14);
-      loaf.scale.set(0.5, 0.7, 1.2);
-      return loaf;
-    })()
+  const B = SHAPE.body;
+  const plaster = warmPlaster();
+  const front = b.d / 2 + 0.004;
+
+  const domeW = +(b.w + b.overhang * 2.1).toFixed(3);
+  const domeD = +(b.d + b.overhang * 2.1).toFixed(3);
+  const domeGeo = geo(`thatch-dome-${domeW}-${domeD}-${b.rise}`, () =>
+    buildThatchDome(domeW, domeD, b.rise)
+  );
+  const domeMesh = new THREE.Mesh(domeGeo, thatchMaterial());
+  domeMesh.position.set(0, b.h - 0.06, 0);
+
+  const crest = buildBreadCrest(clay);
+  crest.position.set(0.06, b.h + b.rise - 0.03, 0.02);
+
+  const g = group(
+    part(
+      softBox(b.w, b.h, b.d, B.radius, { taper: B.taper, wave: B.wave, variant: seed % 4 }),
+      plaster,
+      0,
+      b.h / 2,
+      0
+    ),
+    part(
+      rbox(+(b.w + 0.035).toFixed(3), 0.06, +(b.d + 0.035).toFixed(3), 0.025),
+      PALETTE.stoneDark,
+      0,
+      0.03,
+      0
+    ),
+    ...door(0, front, 0.29, 0.37),
+    window_(-b.w * 0.29, b.h * 0.56, front, 0, 1.05),
+    window_(b.w * 0.29, b.h * 0.56, front, 0, 1.05),
+    window_(b.w / 2 + 0.004, b.h * 0.54, -0.06, Math.PI / 2, 1.2),
+    window_(-b.w / 2 - 0.004, b.h * 0.54, 0, -Math.PI / 2, 1.2),
+    domeMesh,
+    ...chimney(-b.w * 0.26, -b.d * 0.16, b.h * 0.85, b.h + b.rise + 0.16),
+    crest,
+    buildHangingSign(b.w, b.h, clay)
   );
   return g;
 }
@@ -952,16 +971,6 @@ function course(
   }
 }
 
-/** Dark mortar core between x0 and x1: what the open joints show. */
-const core = (x0: number, x1: number, y0: number, y1: number, thick: number) =>
-  part(
-    rbox(+(x1 - x0).toFixed(3), +(y1 - y0).toFixed(3), +(thick - 0.08).toFixed(3), 0.02),
-    STONE.mortar,
-    (x0 + x1) / 2,
-    (y0 + y1) / 2,
-    0
-  );
-
 /** Jagged dark crack on both faces: "the pickaxe works here". */
 function crack(x: number, y: number, thick: number): THREE.Object3D[] {
   const segs: [number, number, number][] = [
@@ -978,64 +987,7 @@ function crack(x: number, y: number, thick: number): THREE.Object3D[] {
 }
 
 function wall(carved: boolean, onWater: boolean, seed: number): THREE.Group {
-  const rnd = random(seed * 13 + 5);
-  const { thick, top, courses, opening, archTop } = SHAPE.wall;
-  const ground = onWater ? LEVEL.water - 0.02 : 0;
-  const parts: THREE.Object3D[] = [
-    // Hidden footing down to the river bed.
-    part(rbox(0.98, ground - LEVEL.bed + 0.02, thick - 0.04, 0.03), PALETTE.stoneDark, 0, (ground + LEVEL.bed) / 2, 0),
-  ];
-  // Courses of uneven height, like stones sorted by hand.
-  const weights = Array.from({ length: courses }, (_, c) => 1.15 - c * 0.08 + jitter(rnd, 0.12));
-  const sum = weights.reduce((a, b) => a + b, 0);
-  const rows: [number, number][] = [];
-  let y = ground;
-  for (const w of weights) {
-    const h = ((top - ground) * w) / sum;
-    rows.push([y, h]);
-    y += h;
-  }
-  const lay = (x0: number, x1: number) =>
-    rows.forEach(([y0, h], c) =>
-      course(x0, x1, y0, h, thick, rnd, parts, c % 2 ? 0.07 + rnd() * 0.06 : 0)
-    );
-  if (!carved) {
-    parts.push(core(-0.5, 0.5, ground, top - 0.025, thick));
-    lay(-0.5, 0.5);
-    parts.push(...crack(0.06, ground + (top - ground) * 0.5, thick));
-    return group(...parts);
-  }
-  // Round arch: pillars, jambs up to the springing line, then voussoirs.
-  const r = opening / 2;
-  const spring = archTop - r - 0.09;
-  parts.push(core(-0.5, -r - 0.01, ground, top - 0.025, thick));
-  parts.push(core(r + 0.01, 0.5, ground, top - 0.025, thick));
-  lay(-0.5, -r - 0.11);
-  lay(r + 0.11, 0.5);
-  const jh = (spring - ground) / 4;
-  for (const sx of [-1, 1])
-    for (let c = 0; c < 4; c++)
-      parts.push(
-        stone(0.1, jh - STONE.joint * 0.7, thick + 0.02, sx * (r + 0.055), ground + c * jh + jh / 2, 0, rnd)
-      );
-  const n = 7;
-  const mid = r + 0.05;
-  for (let k = 0; k < n; k++) {
-    const a = Math.PI - ((k + 0.5) / n) * Math.PI;
-    parts.push(
-      stone(
-        0.11,
-        (Math.PI * mid) / n - STONE.joint * 0.7,
-        thick + 0.03,
-        Math.cos(a) * mid,
-        spring + Math.sin(a) * mid,
-        0,
-        rnd,
-        a
-      )
-    );
-  }
-  return group(...parts);
+  return buildWall(carved, onWater, seed);
 }
 
 /** Old masonry building (granary, gatehouse): dressed stone. */
@@ -1061,122 +1013,19 @@ function block(carved: boolean): THREE.Group {
 
 // ---------------------------------------------------------------- greenery
 
-/** Leafy material: the lush leaf painting, tinted per tone. */
-/** Small leaf lobe: low detail, since dozens make one crown. */
-const leafLobe = (r: number) =>
-  geo(`leaf${r}`, () => {
-    // Tapered toward +z: the leaf tip.
-    const ico = new THREE.IcosahedronGeometry(r, 1);
-    ico.deleteAttribute('normal');
-    ico.deleteAttribute('uv');
-    const g = mergeVertices(ico); // shared vertices: smooth, not faceted
-    const p = g.getAttribute('position') as THREE.BufferAttribute;
-    for (let i = 0; i < p.count; i++) {
-      const t = 1 - 0.15 * Math.max(0, p.getZ(i) / r);
-      p.setXYZ(i, p.getX(i) * t, p.getY(i) * t, p.getZ(i));
-    }
-    g.computeVertexNormals();
-    return g;
-  });
-
-/** Olive clay greens for leaf lobes, light to dark. */
-const LEAF_TONES = [0x8f9f4c, 0x7d9142, 0x6c8238, 0x879846, 0x5f7732] as const;
-
-/**
- * A crown of plump clay leaf lobes: a dark core with small rounded lobes
- * packed over its upper surface, lighter on top. Reads as leaves, not as a
- * textured ball.
- */
-function leafCrown(r: number, x: number, y: number, z: number, rnd: () => number, lobes: number): THREE.Object3D[] {
-  const out: THREE.Object3D[] = [part(lumpy(r * 0.8, Math.floor(rnd() * 5), 0.1), 0x51702a, x, y, z)];
-  const golden = Math.PI * (3 - Math.sqrt(5));
-  for (let k = 0; k < lobes; k++) {
-    // Fibonacci points on the sphere, skipping the hidden underside.
-    const t = 1 - (k + 0.5) / lobes * 1.55;
-    const ring = Math.sqrt(Math.max(0, 1 - t * t));
-    const a = k * golden + rnd() * 0.4;
-    const lr = r * (0.23 + rnd() * 0.16);
-    const tone = LEAF_TONES[Math.min(LEAF_TONES.length - 1, Math.floor((1 - (t + 0.55) / 1.55) * 3 + rnd() * 2))]!;
-    const dx = Math.cos(a) * ring;
-    const dz = Math.sin(a) * ring;
-    const m = part(leafLobe(+lr.toFixed(2)), tone, x + dx * r * 0.9, y + t * r * 0.9, z + dz * r * 0.9);
-    // A tapered leaf pointing outward and a little up from the crown.
-    m.scale.set(0.95, 0.8, 1.1 + rnd() * 0.15);
-    m.lookAt(m.position.x + dx, m.position.y + t * 0.6, m.position.z + dz);
-    out.push(m);
-  }
-  return out;
-}
-
+/** Broad-crowned clay tree (or larger oak) with fluted trunk & curved roots. */
 function tree(seed: number, big = false): THREE.Group {
-  const s = big ? 1.4 : 1.12;
-  const tilt = (seed % 7) * 0.05 - 0.15;
-  const rnd = random(seed * 13 + 5);
-  const g = group(
-    part(cyl(0.045 * s, 0.075 * s, 0.26 * s, 9), PALETTE.trunk, 0, 0.13 * s, 0),
-    part(cyl(0.075 * s, 0.11 * s, 0.05 * s, 9), PALETTE.trunk, 0, 0.025 * s, 0),
-    ...leafCrown(0.25 * s, 0, 0.44 * s, 0, rnd, 20),
-    ...leafCrown(0.16 * s, 0.03 * s, 0.62 * s, -0.02 * s, rnd, 9),
-    ...leafCrown(0.14 * s, -0.14 * s, 0.4 * s, 0.1 * s, rnd, 7)
-  );
-  if (big) g.add(...leafCrown(0.15 * s, 0.12 * s, 0.5 * s, 0.12 * s, rnd, 8));
-  g.rotation.set(tilt * 0.3, seed * 1.3, tilt * 0.2);
-  return g;
+  return buildTree(seed, big);
 }
 
-/** Fruit bush: a low round shrub with red berries. People walk through it. */
+/** Fruit bush: plump shingled mound of clay leaves with glossy red berries. */
 function bush(seed: number): THREE.Group {
-  const rnd = random(seed * 7 + 1);
-  const crowns: [number, number, number, number][] = [
-    [0.17, -0.12, 0.13, 0.06],
-    [0.19, 0.08, 0.15, -0.07],
-    [0.14, 0.12, 0.12, 0.17],
-    [0.15, -0.02, 0.24, 0.02],
-  ];
-  const parts: THREE.Object3D[] = [];
-  for (const [r, x, y, z] of crowns) parts.push(...leafCrown(r, x, y, z, rnd, 12));
-  // A few low leaves at the foot, so the shrub runs into the ground cover.
-  for (let k = 0; k < 14; k++) {
-    // Clustered into an uneven skirt: three or four bunches around the foot.
-    const a = Math.floor(k / 4) * 1.7 + rnd() * 0.7;
-    const rr = 0.25 + rnd() * 0.09;
-    const m = part(leafLobe(0.05), LEAF_TONES[1 + (k % 3)]!, Math.cos(a) * rr, 0.03, Math.sin(a) * rr);
-    m.scale.set(1, 0.5, 1.4);
-    m.lookAt(m.position.x * 2, 0.02, m.position.z * 2);
-    parts.push(m);
-  }
-  const g = group(...parts);
-  for (let k = 0; k < 9; k++) {
-    const a = rnd() * Math.PI * 2;
-    const up = 0.25 + rnd() * 0.8;
-    const rr = 0.2 + rnd() * 0.03;
-    g.add(
-      part(
-        blob(0.036),
-        PALETTE.berry,
-        Math.cos(a) * rr * Math.cos(up * 0.9),
-        0.15 + Math.sin(up) * 0.15,
-        Math.sin(a) * rr * Math.cos(up * 0.9)
-      )
-    );
-  }
-  g.rotation.y = seed * 1.7;
-  return g;
+  return buildBush(seed);
 }
 
-/** Boulder: big, rounded, uncracked ("the pickaxe does nothing here"). */
+/** Boulder: plump warm dove-taupe dome with satellite stones & base buds. */
 function boulder(seed: number): THREE.Group {
-  const v = seed % 5;
-  const rock = (tint: number) => painted('plaster', tint, 0.45);
-  const main = part(lumpy(0.38, v, 0.14), rock(PALETTE.boulder), -0.04, 0.18, -0.03);
-  main.scale.set(1.08, 0.8, 0.95);
-  const side = part(lumpy(0.17, v + 2, 0.12), rock(PALETTE.boulderLight), 0.29, 0.1, 0.26);
-  side.scale.y = 0.8;
-  const small = part(lumpy(0.1, v + 4, 0.12), rock(PALETTE.boulder), -0.32, 0.06, 0.29);
-  small.scale.y = 0.75;
-  const g = group(main, side, small);
-  g.rotation.y = seed * 2.1;
-  return g;
+  return buildBoulder(seed);
 }
 
 /** Rock ground: flat stones scattered on the cell. Houses may stand on it. */
@@ -1207,56 +1056,57 @@ function rockGround(seed: number): THREE.Group {
   return g;
 }
 
-/** Reeds: tall green blades with pale seed heads, in meadow or river. */
+/** Reeds: plump arching clay blades, warm stems and sculpted cream plumes. */
 function reeds(seed: number, onWater: boolean): THREE.Group {
-  const rnd = random(seed * 11 + 2);
-  const g = new THREE.Group();
-  const clumps: [number, number][] = [
-    [-0.18, -0.1],
-    [0.16, 0.12],
-    [-0.02, 0.24],
-    [0.2, -0.2],
-  ];
-  for (const [cx, cz] of clumps) {
-    // Shaded root where the blades fan out.
-    const root = part(blob(0.07), 0x4d6e26, cx, 0.01, cz);
-    root.scale.y = 0.5;
-    g.add(root);
-    for (let k = 0; k < 5; k++) {
-      const h = +(0.24 + rnd() * 0.22).toFixed(2);
-      const blade = part(
-        geo(`blade${h}`, () => new THREE.ConeGeometry(0.085, h, 5).translate(0, h / 2, 0)),
-        k % 2 ? PALETTE.reedDark : PALETTE.leaf,
-        cx + jitter(rnd, 0.04),
-        0,
-        cz + jitter(rnd, 0.04),
-        [jitter(rnd, 0.5), rnd() * Math.PI, jitter(rnd, 0.5)]
-      );
-      blade.scale.z = 0.3;
-      g.add(blade);
+  return buildReeds(seed, onWater, waterRing);
+}
+
+let ringMat: THREE.MeshBasicMaterial | null = null;
+
+/** Soft painted white-aqua waterline ripple ring around boats and reeds. */
+function waterRing(rx: number, rz: number, y: number): THREE.Mesh {
+  if (!ringMat) {
+    const s = 128;
+    const el = document.createElement('canvas');
+    el.width = el.height = s;
+    const ctx = el.getContext('2d')!;
+    const cx = s / 2;
+    const cy = s / 2;
+    // Soft broken foam halo hugging the waterline, plus an outer ripple arc.
+    ctx.lineCap = 'round';
+    const arcs: readonly [number, number, number, number, number][] = [
+      [0.34, 6.0, 0.15, 2.75, 0.72],
+      [0.35, 5.5, 3.1, 5.95, 0.68],
+      [0.44, 3.2, 0.6, 2.25, 0.42],
+      [0.45, 3.0, 3.55, 5.2, 0.38],
+      [0.43, 2.6, 5.55, 6.18, 0.34],
+    ];
+    for (const [rFrac, lw, a0, a1, alpha] of arcs) {
+      ctx.strokeStyle = `rgba(244,252,255,${alpha})`;
+      ctx.lineWidth = lw;
+      ctx.beginPath();
+      ctx.arc(cx, cy, s * rFrac, a0, a1);
+      ctx.stroke();
     }
+    const tex = new THREE.CanvasTexture(el);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    ringMat = new THREE.MeshBasicMaterial({
+      map: tex,
+      transparent: true,
+      opacity: 0.92,
+      depthWrite: false,
+    });
   }
-  // Seed heads on thin stems.
-  const heads: [number, number, number][] = [
-    [-0.14, -0.06, 0.52],
-    [0.02, 0.18, 0.6],
-    [0.18, 0.08, 0.48],
-    [0.12, -0.18, 0.56],
-  ];
-  for (const [x, z, h] of heads) {
-    g.add(part(cyl(0.009, 0.012, h, 5), PALETTE.reedDark, x, h / 2, z));
-    const head = part(
-      geo('seedhead', () => new THREE.CapsuleGeometry(0.042, 0.13, 4, 10)),
-      PALETTE.reed,
-      x,
-      h + 0.07,
-      z
-    );
-    g.add(head);
-  }
-  g.position.y = onWater ? LEVEL.water : 0;
-  g.rotation.y = seed * 0.9;
-  return g;
+  const m = new THREE.Mesh(
+    geo('water-ring', () => new THREE.PlaneGeometry(1, 1)),
+    ringMat
+  );
+  m.name = 'water-ring';
+  m.rotation.x = -Math.PI / 2;
+  m.scale.set(rx, rz, 1);
+  m.position.y = y;
+  m.renderOrder = 2;
+  return m;
 }
 
 // ---------------------------------------------------------------- wood
@@ -1431,11 +1281,13 @@ function cobbleBand(seed: number): THREE.Object3D {
       parts.push(m);
     }
   });
-  return bake(group(...parts));
+  const out = bake(group(...parts));
+  out.name = 'base-pebbles';
+  return out;
 }
 
 /** Larger domed pebbles over the gravel around a boulder. */
-const GRAVEL_PEBBLES = { count: 26, clear: 0.33, r: [0.03, 0.05] as const, tints: [0xe6dccb, 0xd8ccb8, 0xcbbfac, 0xefe6d6] };
+const GRAVEL_PEBBLES = { count: 32, clear: 0.34, r: [0.032, 0.052] as const, tints: [0xf3e6d0, 0xead8be, 0xdfc9ab, 0xf8eedb] };
 
 function gravelPebbles(seed: number): THREE.Object3D {
   const G = GRAVEL_PEBBLES;
@@ -1453,7 +1305,9 @@ function gravelPebbles(seed: number): THREE.Object3D {
     m.castShadow = false;
     parts.push(m);
   }
-  return bake(group(...parts));
+  const out = bake(group(...parts));
+  out.name = 'base-pebbles';
+  return out;
 }
 
 /** A full-cell slab with a painted surface. Quarter turns vary the pattern. */
@@ -1510,10 +1364,10 @@ const CONTACT: Partial<Record<PropSpec['kind'], [number, number]>> = {
   bakery: [0.46, 0.42],
   mill: [0.37, 0.35],
   millA: [0.4, 0.38],
-  tree: [0.26, 0.26],
-  oak: [0.35, 0.35],
+  tree: [0.34, 0.34],
+  oak: [0.41, 0.41],
   bush: [0.36, 0.36],
-  boulder: [0.42, 0.38],
+  boulder: [0.42, 0.4],
   wall: [0.5, 0.2],
 };
 
@@ -1767,7 +1621,9 @@ export function buildBoat(): THREE.Group {
   // Mooring rope ring at the bow.
   const bow = hullSection(1);
   parts.push(part(torus(0.022, 0.006), 0xe8d3a8, bow.x - 0.02, bow.y - 0.01, 0, [0, Math.PI / 2, 0]));
-  return bake(group(...parts));
+  const baked = bake(group(...parts));
+  baked.add(waterRing(ROWBOAT.length * 1.48, ROWBOAT.beam * 2.55, 0.01));
+  return baked;
 }
 
 export function buildWalker(color: number): THREE.Group {

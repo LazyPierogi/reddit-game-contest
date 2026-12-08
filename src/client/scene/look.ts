@@ -15,21 +15,25 @@ export const PALETTE = {
   /** Large soft blotches across the meadow: a warmer and a cooler green. */
   meadowWarm: 0xcfbb6c,
   meadowCool: 0x9db96c,
+  /** Lush mossy green rolling down the riverbank into the water. */
+  meadowBank: 0x7d9e3f,
+  meadowBankDeep: 0x5f7e30,
   tuft: 0x9ccc4f,
   tuftDark: 0x5c8c2e,
   earth: 0xc08a55,
   earthDark: 0x8d5f3c,
-  bed: 0x9a744c,
-  water: 0x549fa9,
-  waterDeep: 0x408a99,
-  waterShallow: 0x7fb5b7,
+  bed: 0x7c8a60,
+  water: 0x4daec0,
+  waterDeep: 0x358fa9,
+  waterShallow: 0x8bd6da,
+  waterFoam: 0xf4fcff,
   stone: 0xeadfcd,
   stoneDark: 0xc8b8a0,
   crack: 0x7a6656,
   wood: 0xd0955d,
   woodDark: 0x975f39,
-  cream: 0xf7e9cf,
-  roof: 0xd78165,
+  cream: 0xf9e6c1,
+  roof: 0xd96839,
   roofAlt: 0xebb24a,
   leaf: 0x77a13c,
   leafDark: 0x5a862f,
@@ -42,8 +46,8 @@ export const PALETTE = {
   highlight: 0xfff8e8,
   flag: 0xf2a33a,
   // Landscape: fixed pieces that change what a cell allows. Never cracked.
-  boulder: 0xb3a199,
-  boulderLight: 0xcdbdb1,
+  boulder: 0xd1c4bc,
+  boulderLight: 0xe6ddd6,
   berry: 0xdd4a2f,
   reed: 0xeadbb0,
   reedDark: 0x6f9a36,
@@ -88,7 +92,7 @@ export const BASE = {
   /** Top of a base above the meadow. Walkers stand on it. */
   top: 0.035,
   /** How far a base reaches into the ground, so no grass shows under its edge. */
-  bottom: -0.07,
+  bottom: -0.11,
   /** Plan size: a whole cell, so touching bases meet with no grass gap. */
   size: 1.0,
   /** Soft bevel; it also draws the seam between two touching bases. */
