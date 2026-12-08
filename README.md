@@ -9,7 +9,7 @@ This is my entry for [Reddit's Daily Games Hackathon 2026](https://redditgameofd
 ## Links
 
 - App listing: https://developers.reddit.com/apps/clayhaven
-- Demo post: https://www.reddit.com/r/clayhaven/s/cWfj7a3AvK
+- Demo post: https://www.reddit.com/r/clayhaven/comments/1yg98p9/clayhaven_todays_village/
 
 ## How to play
 
