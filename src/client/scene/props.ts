@@ -1135,34 +1135,41 @@ function bridge(): THREE.Group {
   return group(...parts);
 }
 
+/** The pier sits to one side so the boat docks beside it, never under it. */
+const PIER_X = 0.3;
+/** Post radius: slim, so the boat has room beside the pier. */
+/** The pier starts past the deck edge instead of overlapping the deck. */
+const PIER_Z = 0.05;
+const PIER_POST = 0.0455;
+
 function jetty(): THREE.Group {
   const parts: THREE.Object3D[] = [
     // Pier out over the water.
     // Joists under the boards.
-    part(rbox(0.04, 0.04, 0.46, 0.012), PALETTE.woodDark, -0.15, 0.03, 0.62),
-    part(rbox(0.04, 0.04, 0.46, 0.012), PALETTE.woodDark, 0.15, 0.03, 0.62),
+    part(rbox(0.04, 0.04, 0.46, 0.012), PALETTE.woodDark, PIER_X, 0.03, 0.62 + PIER_Z),
+    part(rbox(0.04, 0.04, 0.46, 0.012), PALETTE.woodDark, 0.106 + PIER_X, 0.03, 0.62 + PIER_Z),
   ];
   // Separate bevelled boards with open joints and rounded ends.
-  for (let k = 0; k < 4; k++)
+  for (let k = 1; k < 4; k++)
     parts.push(
       part(
         rbox(0.098, 0.07 + (k % 2) * 0.012, 0.47 - (k % 3) * 0.015, 0.03),
         painted('planks', k % 2 ? 0xffffff : 0xe8d6c4, 1.2),
-        -0.159 + k * 0.106,
+        PIER_X - 0.159 + k * 0.106,
         0.07,
-        0.62
+        0.62 + PIER_Z
       )
     );
-  for (const x of [-0.18, 0.18]) {
-    parts.push(part(cyl(0.07, 0.07, 0.4, 12), PALETTE.wood, x, -0.04, 0.82));
-    parts.push(part(blob(0.07), 0xdcab7a, x, 0.16, 0.82));
-    parts.push(part(cyl(0.07, 0.07, 0.26, 12), PALETTE.wood, x, 0.11, 0.42));
-    parts.push(part(blob(0.07), 0xdcab7a, x, 0.24, 0.42));
+  for (const x of [PIER_X - 0.1, PIER_X + 0.21]) {
+    parts.push(part(cyl(PIER_POST, PIER_POST, 0.4, 12), PALETTE.wood, x, -0.04, 0.82 + PIER_Z));
+    parts.push(part(blob(PIER_POST), 0xdcab7a, x, 0.16, 0.82 + PIER_Z));
+    parts.push(part(cyl(PIER_POST, PIER_POST, 0.26, 12), PALETTE.wood, x, 0.11, 0.42 + PIER_Z));
+    parts.push(part(blob(PIER_POST), 0xdcab7a, x, 0.24, 0.42 + PIER_Z));
   }
   // Lamp post.
-  parts.push(part(cyl(0.018, 0.022, 0.5, 6), PALETTE.woodDark, 0.3, 0.27, 0.2));
-  parts.push(part(rbox(0.08, 0.02, 0.02, 0.006), PALETTE.woodDark, 0.27, 0.5, 0.2));
-  parts.push(part(blob(0.045), PALETTE.gold, 0.24, 0.45, 0.2));
+  parts.push(part(cyl(0.018, 0.022, 0.5, 6), PALETTE.woodDark, -0.3, 0.27, 0.2));
+  parts.push(part(rbox(0.08, 0.02, 0.02, 0.006), PALETTE.woodDark, -0.33, 0.5, 0.2));
+  parts.push(part(blob(0.045), PALETTE.gold, -0.38, 0.45, 0.2));
   return group(...parts);
 }
 

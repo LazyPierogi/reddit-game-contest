@@ -161,6 +161,9 @@ async function bump(d: Diorama, actor: THREE.Object3D): Promise<void> {
   });
 }
 
+/** How far the boat creeps toward the jetty (0 = water cell centre). Small, so the bow stops short of the deck. */
+const BOAT_DOCK_PULL = 0.12;
+
 export async function sailBoat(
   d: Diorama,
   board: Board,
@@ -173,7 +176,7 @@ export async function sailBoat(
   const jetty = findStruct(board, new Set(['jetty']))[0];
   if (route.ok && jetty !== undefined) {
     const last = points[points.length - 1]!;
-    points.push(last.clone().lerp(d.cellPosition(jetty, LEVEL.water), 0.32));
+    points.push(last.clone().lerp(d.cellPosition(jetty, LEVEL.water), BOAT_DOCK_PULL));
   }
   boat.position.copy(points[0]!);
   d.actors.add(boat);
