@@ -390,7 +390,7 @@ function advanceCoach(event: 'start' | 'placed' | 'lived'): void {
   if (coachStep === 'live' && event !== 'lived') {
     if (nudgeTool === 'water') nudgeTool = null;
     coach(
-      'Build freely. Bring to life tests your diorama, as often as you like.'
+      'Build freely. Bring to life tests your village, as often as you like.'
     );
     return;
   }
@@ -653,7 +653,7 @@ function scheduleSave(lived: boolean): Promise<Result | null> {
       return saved.result;
     } catch (error) {
       console.warn('save failed', error);
-      if (lived) toast('Could not save. Your diorama stays on this device.');
+      if (lived) toast('Could not save. Your village stays on this device.');
       return null;
     }
   };
@@ -768,7 +768,7 @@ async function shareShot(): Promise<void> {
     return;
   }
   if (!loggedIn()) {
-    toast('Log in to share your diorama');
+    toast('Log in to share your village');
     return;
   }
   ui.share.disabled = true;

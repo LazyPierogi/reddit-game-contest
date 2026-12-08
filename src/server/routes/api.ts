@@ -35,7 +35,7 @@ api.get('/init', async (c) => {
     });
   } catch (error) {
     console.error('init failed', error);
-    return c.json(fail('Could not load today’s diorama'), 500);
+    return c.json(fail('Could not load today’s village'), 500);
   }
 });
 
@@ -45,7 +45,7 @@ api.post('/save', async (c) => {
   const actions = parseActions(body?.actions);
   if (!body || body.dayKey !== dayKey || !actions) {
     return c.json(
-      fail('This diorama belongs to another day. Reload to play today’s.'),
+      fail('This village belongs to another day. Reload to play today’s.'),
       409
     );
   }
@@ -78,7 +78,7 @@ api.post('/save', async (c) => {
     });
   } catch (error) {
     console.error('save failed', error);
-    return c.json(fail('Could not save your diorama'), 500);
+    return c.json(fail('Could not save your village'), 500);
   }
 });
 
@@ -86,7 +86,7 @@ api.post('/share', async (c) => {
   const dayKey = requestDayKey();
   const { userId, postId } = context;
   if (!userId || !postId)
-    return c.json(fail('Log in to share your diorama.'), 401);
+    return c.json(fail('Log in to share your village.'), 401);
 
   const body = await c.req.json<Record<string, unknown>>().catch(() => null);
   const image = body?.image;
