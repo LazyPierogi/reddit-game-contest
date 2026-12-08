@@ -539,8 +539,14 @@ body {
   background: transparent;
 }
 
-.btn.primary {
+/* Bring to life and its x2 sit side by side; x2 slides out on the left. */
+.life-group {
   margin-left: auto;
+  display: inline-flex;
+  align-items: stretch;
+}
+
+.btn.primary {
   background: var(--leaf);
   border-color: var(--leaf);
   color: #fffaf0;
@@ -551,7 +557,7 @@ body {
   opacity: 0.45;
 }
 
-/* Message lane: coach, toast and the x2 button float above the tray, so the board never moves. */
+/* Message lane: coach and toast float above the tray, so the board never moves. */
 .float {
   position: absolute;
   left: 12px;
@@ -567,23 +573,54 @@ body {
   pointer-events: auto;
 }
 
-/* Shown only while Bring to life runs; sits at the right edge, above the tray. */
+/* Shown only while Bring to life runs: a full-colour pill that slides out to the left. */
 .speed {
-  align-self: flex-end;
-  min-height: 40px;
-  min-width: 56px;
-  background: rgba(255, 252, 245, 0.92);
-  box-shadow: 0 4px 14px rgba(43, 36, 32, 0.12);
+  max-width: 64px;
+  min-width: 0;
+  margin-right: 6px;
+  overflow: hidden;
+  background: var(--leaf);
+  border-color: var(--leaf);
+  color: #fffaf0;
+  white-space: nowrap;
+  transition:
+    max-width 240ms ease-out,
+    margin 240ms ease-out,
+    padding 240ms ease-out,
+    opacity 200ms,
+    visibility 0s;
 }
 
 .speed[hidden] {
-  display: none;
+  display: inline-flex;
+  align-items: center;
+  max-width: 0;
+  margin-right: 0;
+  padding: 0;
+  border-width: 0;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition:
+    max-width 200ms ease-in,
+    margin 200ms ease-in,
+    padding 200ms ease-in,
+    opacity 150ms,
+    visibility 0s 200ms;
 }
 
+/* Pressed (fast): dark pill with light text, like a toggled switch. */
 .speed[aria-pressed='true'] {
   background: var(--ink);
   border-color: var(--ink);
   color: var(--paper);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .speed,
+  .speed[hidden] {
+    transition: none;
+  }
 }
 
 .coach {
@@ -870,14 +907,15 @@ body {
   display: none;
 }
 
-/* Short notes sit in the message lane above the tray, never over the header. */
-.float > .toast {
-  position: absolute;
+/* Short notes appear over the middle of the diorama (game.ts sets left/top). */
+.toast {
+  position: fixed;
   left: 50%;
-  bottom: calc(100% + 6px);
-  transform: translate(-50%, 4px) scale(0.97);
+  top: 50%;
+  z-index: 5;
+  transform: translate(-50%, calc(-50% + 4px)) scale(0.97);
   width: max-content;
-  max-width: 100%;
+  max-width: min(86vw, 340px);
   padding: 8px 14px;
   border-radius: 16px;
   background: var(--ink);
@@ -892,9 +930,9 @@ body {
     transform 160ms;
 }
 
-.float > .toast.show {
+.toast.show {
   opacity: 0.94;
-  transform: translate(-50%, 0) scale(1);
+  transform: translate(-50%, -50%) scale(1);
 }
 
 .labels {
@@ -916,10 +954,17 @@ body {
   font: 600 11px/1.3 var(--font);
   color: var(--ink);
   white-space: nowrap;
+  opacity: 0;
   transition:
     transform 180ms,
     background 180ms,
-    opacity 180ms;
+    opacity 700ms ease-out;
+}
+
+.label.peek,
+.label.lit {
+  opacity: 1;
+  transition-duration: 180ms;
 }
 
 .label .dot {
@@ -934,12 +979,9 @@ body {
   transform: translate(-50%, -100%) scale(1.15);
 }
 
-.labels.quiet .label {
-  opacity: 0.55;
-}
-
+.labels.quiet .label,
 .labels.celebrating .label {
-  opacity: 0.28;
+  opacity: 0;
 }
 
 .bubbles {
@@ -1100,9 +1142,12 @@ body {
     justify-content: center;
   }
 
-  .btn.primary {
+  .life-group {
     order: 3;
     margin-left: 0;
+  }
+
+  .btn.primary {
     min-height: 52px;
     padding: 0 24px;
     font-size: 16px;

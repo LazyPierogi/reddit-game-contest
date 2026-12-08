@@ -45,9 +45,9 @@
     </header>
     <div id="labels" class="labels" aria-hidden="true"></div>
     <div id="bubbles" class="bubbles" aria-hidden="true"></div>
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
     <footer id="bottom" class="bottom">
       <div class="float">
-        <div id="toast" class="toast" role="status" aria-live="polite"></div>
         <p id="coach" class="coach" role="status" hidden></p>
         <section
           id="celebrate"
@@ -76,15 +76,6 @@
             </svg>
           </button>
         </section>
-        <button
-          type="button"
-          id="speed"
-          class="btn small speed"
-          aria-pressed="false"
-          hidden
-        >
-          ×2
-        </button>
       </div>
       <div
         id="tray"
@@ -102,9 +93,21 @@
         <button type="button" id="restart" class="btn ghost small">
           Restart
         </button>
-        <button type="button" id="life" class="btn primary">
-          Bring to life
-        </button>
+        <div class="life-group">
+          <button
+            type="button"
+            id="speed"
+            class="btn small speed"
+            aria-pressed="false"
+            aria-label="Double speed"
+            hidden
+          >
+            ×2
+          </button>
+          <button type="button" id="life" class="btn primary">
+            Bring to life
+          </button>
+        </div>
       </div>
       <p id="perf" class="perf"></p>
     </footer>

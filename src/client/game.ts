@@ -131,6 +131,7 @@ let tool: Tool | null = null;
 let busy = false;
 let celebrating = false;
 let labelRestoreTimer = 0;
+const peekTimers = new Map<number, number>();
 let saveTimer = 0;
 let bubbles: { el: HTMLElement; at: THREE.Vector3 }[] = [];
 let labels: { el: HTMLElement; cell: number; at: THREE.Vector3 }[] = [];
@@ -147,6 +148,9 @@ let toastTimer = 0;
 function toast(text: string, ms = 1600): void {
   if (!text) return;
   ui.toast.textContent = text;
+  const mid = diorama.boardCenterOnScreen();
+  ui.toast.style.left = `${mid.x}px`;
+  ui.toast.style.top = `${mid.y}px`;
   ui.toast.classList.add('show');
   clearTimeout(toastTimer);
   toastTimer = window.setTimeout(() => ui.toast.classList.remove('show'), ms);
@@ -167,8 +171,27 @@ function resetScene(): void {
   placeIdle(diorama, puzzle, state.board);
 }
 
+let lastCamVersion = -1;
+let overlayDirty = true;
+
+function markOverlaysDirty(): void {
+  overlayDirty = true;
+}
+
 diorama.onTick(() => {
-  for (const b of [...bubbles, ...labels]) {
+  if (!overlayDirty && diorama.cameraVersion === lastCamVersion && bubbles.length === 0) {
+    return;
+  }
+  lastCamVersion = diorama.cameraVersion;
+  overlayDirty = false;
+  for (let i = 0; i < labels.length; i++) {
+    const b = labels[i]!;
+    const p = diorama.toScreen(b.at);
+    b.el.style.left = `${p.x}px`;
+    b.el.style.top = `${p.y}px`;
+  }
+  for (let i = 0; i < bubbles.length; i++) {
+    const b = bubbles[i]!;
     const p = diorama.toScreen(b.at);
     b.el.style.left = `${p.x}px`;
     b.el.style.top = `${p.y}px`;
@@ -181,13 +204,14 @@ const hex = (c: number) => '#' + c.toString(16).padStart(6, '0');
 const whoHex = (who: string | null) =>
   hex(who === 'Mario' ? PALETTE.mario : PALETTE.barb);
 
-/** Name tags over the scene's fixed pieces, so every goal names something visible. */
+/** How long a tapped name tag stays before it fades out. */
+const PEEK_MS = 2200;
+
+/**
+ * Name tags for every fixed piece. They stay hidden until the player taps the
+ * piece (see `peekLabel`) or a goal chip lights them, so the board stays calm.
+ */
 function buildLabels(board: Board): void {
-  const named = new Set(
-    [puzzle.main, ...puzzle.stars].flatMap((g) =>
-      g.type === 'walk' ? [parseCell(g.to, board.size)] : []
-    )
-  );
   labels = [];
   ui.labels.replaceChildren(
     ...board.cells.flatMap((cell, i) => {
@@ -205,8 +229,20 @@ function buildLabels(board: Board): void {
           height = 1.15;
           break;
         case 'oak':
-          if (named.has(i)) text = 'Old oak';
+          text = 'Old oak';
           height = 1.25;
+          break;
+        case 'bakery':
+          text = 'Bakery';
+          height = 1.3;
+          break;
+        case 'spring':
+          text = 'Spring';
+          height = 0.7;
+          break;
+        case 'jetty':
+          text = 'Jetty';
+          height = 0.7;
           break;
         default:
           break;
@@ -225,6 +261,21 @@ function buildLabels(board: Board): void {
       return [el];
     })
   );
+  markOverlaysDirty();
+}
+
+/** Shows the name tag of a fixed piece for a moment, then lets it fade. */
+function peekLabel(cell: number): boolean {
+  const l = labels.find((x) => x.cell === cell);
+  if (!l) return false;
+  diorama.bounce(cell);
+  l.el.classList.add('peek');
+  clearTimeout(peekTimers.get(cell));
+  peekTimers.set(
+    cell,
+    window.setTimeout(() => l.el.classList.remove('peek'), PEEK_MS)
+  );
+  return true;
 }
 
 const GOAL_RULE: Record<Goal['type'], string> = {
@@ -635,7 +686,15 @@ function removeAt(cell: number): boolean {
 function tapCell(cell: number): void {
   if (busy) return;
   if (!tool) {
-    if (!removeAt(cell)) toast('Pick a piece below');
+    if (removeAt(cell)) return;
+    // Fixed pieces name themselves; reeds and bushes just hop.
+    if (peekLabel(cell)) return;
+    const c = state.board.cells[cell];
+    if (c && (c.struct === 'bush' || c.ground === 'reeds')) {
+      diorama.bounce(cell);
+      return;
+    }
+    toast('Pick a piece below');
     return;
   }
   const action: Action =
@@ -648,6 +707,7 @@ function tapCell(cell: number): void {
       last && (last.t === 'strike' ? 'pickaxe' : last.tool) === tool;
     if (sameKind && removeAt(cell)) return;
     diorama.refuse(cell);
+    if (refusal === 'anchor') peekLabel(cell);
     toast(REFUSAL_TEXT[refusal]);
     return;
   }

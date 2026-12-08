@@ -37,8 +37,6 @@ const WALL = {
 
 const geoCache = new Map<string, THREE.BufferGeometry>();
 let sharedStoneMat: THREE.MeshStandardMaterial | null = null;
-let mortarMat: THREE.MeshStandardMaterial | null = null;
-let fissureMat: THREE.MeshStandardMaterial | null = null;
 
 function jitter(rnd: () => number, a: number): number {
   return (rnd() - 0.5) * 2 * a;
@@ -74,28 +72,6 @@ function wallStoneMat(): THREE.MeshStandardMaterial {
   return sharedStoneMat;
 }
 
-function getMortarMat(): THREE.MeshStandardMaterial {
-  if (!mortarMat) {
-    mortarMat = new THREE.MeshStandardMaterial({
-      color: WALL.mortar,
-      roughness: 0.94,
-      metalness: 0,
-    });
-  }
-  return mortarMat;
-}
-
-function getFissureMat(): THREE.MeshStandardMaterial {
-  if (!fissureMat) {
-    fissureMat = new THREE.MeshStandardMaterial({
-      color: WALL.fissure,
-      roughness: 0.96,
-      metalness: 0,
-    });
-  }
-  return fissureMat;
-}
-
 /**
  * Unit plump limestone block (1 x 1 x 1, scaled per stone): pillow-rounded
  * edges with gentle hand-chiselled corner wobble, a softly domed top face, and
@@ -105,10 +81,11 @@ function getFissureMat(): THREE.MeshStandardMaterial {
 function plumpBlockGeo(variant: number, tintIdx: number): THREE.BufferGeometry {
   const tintHex = WALL_TINTS[tintIdx % WALL_TINTS.length]!;
   return cachedGeo(`wblock-${variant}-${tintHex}`, () => {
-    const box = new RoundedBoxGeometry(1, 1, 1, 2, 0.22);
+    const box = new RoundedBoxGeometry(1, 1, 1, 1, 0.22);
     box.deleteAttribute('normal');
     box.deleteAttribute('uv');
     const g = mergeVertices(box);
+    box.dispose();
     const p = g.getAttribute('position') as THREE.BufferAttribute;
     const rnd = random(variant * 977 + 53);
     const corners = Array.from({ length: 8 }, () => [
@@ -169,10 +146,11 @@ function voussoirGeo(
   const tintHex = WALL_TINTS[tintIdx % WALL_TINTS.length]!;
   const key = `voussoir-${variant}-${tintHex}-${innerW.toFixed(3)}-${outerW.toFixed(3)}-${radialH.toFixed(3)}-${depth.toFixed(3)}`;
   return cachedGeo(key, () => {
-    const box = new RoundedBoxGeometry(1, 1, 1, 2, 0.22);
+    const box = new RoundedBoxGeometry(1, 1, 1, 1, 0.22);
     box.deleteAttribute('normal');
     box.deleteAttribute('uv');
     const g = mergeVertices(box);
+    box.dispose();
     const p = g.getAttribute('position') as THREE.BufferAttribute;
     const rnd = random(variant * 613 + 19);
     const corners = Array.from({ length: 8 }, () => [
@@ -248,14 +226,26 @@ function mortarBox(
   x: number,
   y: number,
   z: number,
-  mat: THREE.MeshStandardMaterial
+  hex: number
 ): THREE.Mesh {
   const m = new THREE.Mesh(
     cachedGeo(
-      `mbox-${w.toFixed(3)}-${h.toFixed(3)}-${d.toFixed(3)}`,
-      () => new RoundedBoxGeometry(w, h, d, 1, 0.018)
+      `mbox-${w.toFixed(3)}-${h.toFixed(3)}-${d.toFixed(3)}-${hex}`,
+      () => {
+        const box = new RoundedBoxGeometry(w, h, d, 1, 0.018);
+        const g = mergeVertices(box, 1e-4);
+        box.dispose();
+        const count = g.getAttribute('position').count;
+        // Flat UV at origin keeps plaster bump completely smooth on mortar core.
+        g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(count * 2), 2));
+        const col = new Float32Array(count * 3);
+        const c = new THREE.Color(hex);
+        for (let i = 0; i < count; i++) col.set([c.r, c.g, c.b], i * 3);
+        g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+        return g;
+      }
     ),
-    mat
+    wallStoneMat()
   );
   m.position.set(x, y, z);
   m.castShadow = true;
@@ -329,13 +319,13 @@ export function buildWall(
   const { thick, top, courses, opening, spring, archThick, voussoirs } = WALL;
   const ground = onWater ? LEVEL.water - 0.02 : 0;
   const g = new THREE.Group();
-  const mMat = getMortarMat();
-  const fMat = getFissureMat();
+  const mCol = WALL.mortar;
+  const fCol = WALL.fissure;
 
   if (!carved) {
     if (onWater) {
       const fh = ground - LEVEL.bed + 0.02;
-      g.add(mortarBox(0.98, fh, thick - 0.03, 0, LEVEL.bed + fh / 2 - 0.01, 0, mMat));
+      g.add(mortarBox(0.98, fh, thick - 0.03, 0, LEVEL.bed + fh / 2 - 0.01, 0, mCol));
     }
     const wallH = top - ground;
     // Continuous recessed mortar core behind normal joints.
@@ -347,7 +337,7 @@ export function buildWall(
         0,
         ground + (wallH - 0.045) / 2,
         0,
-        mMat
+        mCol
       )
     );
 
@@ -374,7 +364,7 @@ export function buildWall(
           cx,
           y + fh / 2,
           0,
-          fMat
+          fCol
         )
       );
       layRun(-0.5, cx - gap / 2, y, h, thick, c, isTop, rnd, parts);
@@ -397,7 +387,7 @@ export function buildWall(
     const px = sx * (rIn + pillarW / 2);
     if (onWater) {
       const fh = ground - LEVEL.bed + 0.02;
-      g.add(mortarBox(pillarW - 0.01, fh, thick - 0.02, px, LEVEL.bed + fh / 2 - 0.01, 0, mMat));
+      g.add(mortarBox(pillarW - 0.01, fh, thick - 0.02, px, LEVEL.bed + fh / 2 - 0.01, 0, mCol));
     }
     g.add(
       mortarBox(
@@ -407,7 +397,7 @@ export function buildWall(
         px,
         ground + (spring - 0.035) / 2,
         0,
-        mMat
+        mCol
       )
     );
     const ph = spring / 3;
@@ -430,11 +420,17 @@ export function buildWall(
 
   // Recessed warm-umber mortar core tucked cleanly inside the arch ring.
   const coreArc = cachedGeo(`arch-core-${rMid.toFixed(3)}`, () => {
-    const geo = new THREE.TorusGeometry(rMid, archThick * 0.28, 6, 16, Math.PI);
+    const geo = new THREE.TorusGeometry(rMid, archThick * 0.28, 6, 14, Math.PI);
     geo.scale(1, 1, (thick - 0.065) / (archThick * 0.56));
+    const count = geo.getAttribute('position').count;
+    geo.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(count * 2), 2));
+    const col = new Float32Array(count * 3);
+    const c = new THREE.Color(mCol);
+    for (let i = 0; i < count; i++) col.set([c.r, c.g, c.b], i * 3);
+    geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
     return geo;
   });
-  const coreMesh = new THREE.Mesh(coreArc, mMat);
+  const coreMesh = new THREE.Mesh(coreArc, wallStoneMat());
   coreMesh.position.set(0, springY, 0);
   g.add(coreMesh);
 

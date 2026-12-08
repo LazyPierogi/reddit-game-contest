@@ -11,8 +11,6 @@ import { random } from './surfaces.ts';
 const geoCache = new Map<string, THREE.BufferGeometry>();
 let foliageMat: THREE.MeshStandardMaterial | null = null;
 let berryMat: THREE.MeshPhysicalMaterial | null = null;
-let stemMat: THREE.MeshStandardMaterial | null = null;
-let plumeMat: THREE.MeshStandardMaterial | null = null;
 let splashMat: THREE.MeshStandardMaterial | null = null;
 
 function cached(key: string, make: () => THREE.BufferGeometry): THREE.BufferGeometry {
@@ -55,31 +53,6 @@ function getBerryMat(): THREE.MeshPhysicalMaterial {
   return berryMat;
 }
 
-function getStemMat(): THREE.MeshStandardMaterial {
-  if (!stemMat) {
-    stemMat = new THREE.MeshStandardMaterial({
-      color: 0x9c622d,
-      roughness: 0.82,
-      metalness: 0,
-    });
-  }
-  return stemMat;
-}
-
-function getPlumeMat(): THREE.MeshStandardMaterial {
-  if (!plumeMat) {
-    plumeMat = new THREE.MeshStandardMaterial({
-      color: 0xffffff,
-      vertexColors: true,
-      roughness: 0.84,
-      metalness: 0,
-      emissive: 0x4d351c,
-      emissiveIntensity: 0.09,
-    });
-  }
-  return plumeMat;
-}
-
 function getSplashMat(): THREE.MeshStandardMaterial {
   if (!splashMat) {
     splashMat = new THREE.MeshStandardMaterial({
@@ -103,10 +76,11 @@ function makeBud(
   rootHex: number,
   tipHex: number
 ): THREE.BufferGeometry {
-  const base = new THREE.SphereGeometry(1, 10, 8);
+  const base = new THREE.SphereGeometry(1, 7, 5);
   base.deleteAttribute('normal');
   base.deleteAttribute('uv');
-  const g = mergeVertices(base).toNonIndexed();
+  const g = mergeVertices(base);
+  base.dispose();
   const pos = g.getAttribute('position') as THREE.BufferAttribute;
   const col = new Float32Array(pos.count * 3);
   const rootCol = new THREE.Color(rootHex);
@@ -163,10 +137,11 @@ export function buildTuftGeometry(): THREE.BufferGeometry {
 /** Plump sculpted teardrop leaf petal with central rib & baked root-to-tip shading. */
 function bushLeafGeo(rootHex: number, tipHex: number): THREE.BufferGeometry {
   return cached(`bleaf-${rootHex}-${tipHex}`, () => {
-    const base = new THREE.SphereGeometry(1, 10, 7);
+    const base = new THREE.SphereGeometry(1, 6, 4);
     base.deleteAttribute('normal');
     base.deleteAttribute('uv');
     const g = mergeVertices(base);
+    base.dispose();
     const pos = g.getAttribute('position') as THREE.BufferAttribute;
     const col = new Float32Array(pos.count * 3);
     const rootCol = new THREE.Color(rootHex);
@@ -205,7 +180,7 @@ export function buildBush(seed: number): THREE.Group {
 
   // Compact inner dark-moss core tucked deep inside so only sculpted leaves show.
   const coreGeo = cached('bush-core', () => {
-    const s = new THREE.SphereGeometry(0.19, 10, 8);
+    const s = new THREE.SphereGeometry(0.19, 8, 6);
     s.scale(1.05, 0.72, 1.05);
     const p = s.getAttribute('position') as THREE.BufferAttribute;
     const col = new Float32Array(p.count * 3);
@@ -264,8 +239,8 @@ export function buildBush(seed: number): THREE.Group {
     }
   });
 
-  // 8 plump glossy coral-red berries nestled snugly between the upper clay leaves.
-  const bGeo = cached('berry-gloss', () => new THREE.SphereGeometry(0.048, 12, 10));
+  // 9 plump glossy coral-red berries nestled snugly between the upper clay leaves.
+  const bGeo = cached('berry-gloss', () => new THREE.SphereGeometry(0.048, 7, 5));
   const bMat = getBerryMat();
   const berrySpots: readonly [number, number, number, number][] = [
     // [angle, radius, y, scale]
@@ -301,12 +276,13 @@ function curvedBladeGeo(
 ): THREE.BufferGeometry {
   const key = `rblade-${height.toFixed(2)}-${width.toFixed(2)}-${arch.toFixed(2)}`;
   return cached(key, () => {
-    const segY = 7;
-    const base = new THREE.CylinderGeometry(0.008, 1, height, 6, segY);
+    const segY = 5;
+    const base = new THREE.CylinderGeometry(0.008, 1, height, 5, segY);
     base.translate(0, height / 2, 0);
     base.deleteAttribute('normal');
     base.deleteAttribute('uv');
     const g = mergeVertices(base);
+    base.dispose();
     const pos = g.getAttribute('position') as THREE.BufferAttribute;
     const col = new Float32Array(pos.count * 3);
     const footCol = new THREE.Color(0x4b681d);
@@ -342,10 +318,11 @@ function curvedBladeGeo(
  */
 function plumeHeadGeo(): THREE.BufferGeometry {
   return cached('reed-plume', () => {
-    const base = new THREE.SphereGeometry(1, 14, 12);
+    const base = new THREE.SphereGeometry(1, 9, 7);
     base.deleteAttribute('normal');
     base.deleteAttribute('uv');
     const g = mergeVertices(base);
+    base.dispose();
     const pos = g.getAttribute('position') as THREE.BufferAttribute;
     const col = new Float32Array(pos.count * 3);
     const botCol = new THREE.Color(0xd7a87c);
@@ -397,8 +374,6 @@ export function buildReeds(
   const rnd = random(seed * 11 + 5);
   const g = new THREE.Group();
   const leafMat = getFoliageMat();
-  const sMat = getStemMat();
-  const pMat = getPlumeMat();
 
   // Tight leafy collar hugging the foot of the clump.
   const collarLeaf = bushLeafGeo(0x46631c, 0x84a130);
@@ -443,14 +418,21 @@ export function buildReeds(
     stalk.rotation.set(tx, rnd() * 0.6, tz);
 
     const stem = new THREE.Mesh(
-      cached(`rstem-${h.toFixed(2)}`, () =>
-        new THREE.CylinderGeometry(0.018, 0.023, h, 7).translate(0, h / 2, 0)
-      ),
-      sMat
+      cached(`rstem-${h.toFixed(2)}`, () => {
+        const cyl = new THREE.CylinderGeometry(0.018, 0.023, h, 6);
+        cyl.translate(0, h / 2, 0);
+        const count = cyl.getAttribute('position').count;
+        const col = new Float32Array(count * 3);
+        const sc = new THREE.Color(0x9c622d);
+        for (let i = 0; i < count; i++) col.set([sc.r, sc.g, sc.b], i * 3);
+        cyl.setAttribute('color', new THREE.BufferAttribute(col, 3));
+        return cyl;
+      }),
+      leafMat
     );
     stalk.add(stem);
 
-    const head = new THREE.Mesh(headGeo, pMat);
+    const head = new THREE.Mesh(headGeo, leafMat);
     head.position.set(0, h + 0.085, 0);
     const sc = 0.92 + rnd() * 0.16;
     head.scale.set(sc, sc, sc);
@@ -461,7 +443,7 @@ export function buildReeds(
 
   // In water: sculpted white splash foam cushions + painted ripple ring.
   if (onWater) {
-    const puffGeo = cached('reed-splash', () => new THREE.IcosahedronGeometry(0.042, 2));
+    const puffGeo = cached('reed-splash', () => new THREE.IcosahedronGeometry(0.042, 1));
     const spMat = getSplashMat();
     for (let k = 0; k < 6; k++) {
       const a = (k / 6) * Math.PI * 2 + 0.3;

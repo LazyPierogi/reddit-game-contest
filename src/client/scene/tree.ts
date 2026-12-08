@@ -60,11 +60,12 @@ function trunkGeo(s: number, variant: number): THREE.BufferGeometry {
   const key = `trunk-${s.toFixed(2)}-${variant}`;
   return cached(key, () => {
     const height = 0.48 * s;
-    const base = new THREE.CylinderGeometry(1, 1, height, 20, 12, false);
+    const base = new THREE.CylinderGeometry(1, 1, height, 14, 7, false);
     base.translate(0, height * 0.5 - 0.02, 0);
     base.deleteAttribute('normal');
     base.deleteAttribute('uv');
     const g = mergeVertices(base);
+    base.dispose();
     const pos = g.getAttribute('position') as THREE.BufferAttribute;
     const uvs = new Float32Array(pos.count * 2);
     const col = new Float32Array(pos.count * 3);
@@ -120,9 +121,10 @@ function rootGeo(length: number, thick: number, bend: number, variant: number): 
       new THREE.Vector3(length * 0.72, thick * 0.48, bend),
       new THREE.Vector3(length, -0.008, bend * 1.25),
     ]);
-    const base = new THREE.TubeGeometry(curve, 11, 1, 9, false);
+    const base = new THREE.TubeGeometry(curve, 7, 1, 6, false);
     base.deleteAttribute('normal');
     const g = mergeVertices(base);
+    base.dispose();
     const pos = g.getAttribute('position') as THREE.BufferAttribute;
     const uv = g.getAttribute('uv') as THREE.BufferAttribute;
     const col = new Float32Array(pos.count * 3);
@@ -167,10 +169,11 @@ function canopyPuffGeo(
 ): THREE.BufferGeometry {
   const key = `cpuff-${r.toFixed(2)}-${variant}-${shadeHex}-${sunHex}`;
   return cached(key, () => {
-    const base = new THREE.SphereGeometry(r, 15, 12);
+    const base = new THREE.SphereGeometry(r, 10, 8);
     base.deleteAttribute('normal');
     base.deleteAttribute('uv');
     const g = mergeVertices(base);
+    base.dispose();
     const pos = g.getAttribute('position') as THREE.BufferAttribute;
     const uvs = new Float32Array(pos.count * 2);
     const col = new Float32Array(pos.count * 3);

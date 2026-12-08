@@ -18,10 +18,11 @@ export function buildThatchDome(
   d: number,
   height: number
 ): THREE.BufferGeometry {
-  const box = new THREE.BoxGeometry(1, 1, 1, 24, 10, 22);
+  const box = new THREE.BoxGeometry(1, 1, 1, 16, 7, 14);
   box.deleteAttribute('normal');
   box.deleteAttribute('uv');
   const g = mergeVertices(box);
+  box.dispose();
   const pos = g.getAttribute('position') as THREE.BufferAttribute;
   const col = new Float32Array(pos.count * 3);
   const uv = new Float32Array(pos.count * 2);
@@ -117,24 +118,25 @@ export function buildBreadCrest(
     g.add(post);
   }
   const plaque = new THREE.Mesh(
-    new RoundedBoxGeometry(0.46, 0.036, 0.22, 2, 0.016),
+    new RoundedBoxGeometry(0.46, 0.036, 0.22, 1, 0.016),
     darkWood
   );
   plaque.position.set(0, 0.102, 0);
   g.add(plaque);
 
   const inlay = new THREE.Mesh(
-    new RoundedBoxGeometry(0.41, 0.016, 0.175, 2, 0.008),
+    new RoundedBoxGeometry(0.41, 0.016, 0.175, 1, 0.008),
     warmWood
   );
   inlay.position.set(0, 0.118, 0);
   g.add(inlay);
 
   // Classic elongated artisan batard loaf with tapered ends & toasted crust.
-  const loafBase = new THREE.IcosahedronGeometry(1, 3);
+  const loafBase = new THREE.IcosahedronGeometry(1, 2);
   loafBase.deleteAttribute('normal');
   loafBase.deleteAttribute('uv');
   const loafGeo = mergeVertices(loafBase);
+  loafBase.dispose();
   const lp = loafGeo.getAttribute('position') as THREE.BufferAttribute;
   const lc = new Float32Array(lp.count * 3);
   const crustTop = new THREE.Color(0xa65018);
@@ -159,23 +161,18 @@ export function buildBreadCrest(
   loafGeo.setAttribute('color', new THREE.BufferAttribute(lc, 3));
   loafGeo.computeVertexNormals();
 
-  const loafMat = new THREE.MeshStandardMaterial({
-    vertexColors: true,
-    roughness: 0.76,
-    metalness: 0,
-  });
-
   const loafGroup = new THREE.Group();
   loafGroup.position.set(0, 0.156, 0);
   // Subtle tilt toward the camera so all three creamy score cuts read cleanly.
   loafGroup.rotation.x = 0.14;
-  loafGroup.add(new THREE.Mesh(loafGeo, loafMat));
+  // Share the bakery's plain clay material family (vertex colors preserved by bake()).
+  loafGroup.add(new THREE.Mesh(loafGeo, clay(0xffffff)));
 
   // Three bold diagonal baker's score slashes proudly seated on the loaf crown
   // (creamy pale inner crumb flanked by dark caramelized crust ears).
-  const slashGeo = new THREE.CapsuleGeometry(0.022, 0.115, 4, 8);
+  const slashGeo = new THREE.CapsuleGeometry(0.022, 0.115, 2, 6);
   const slashMat = clay(0xfff4d6);
-  const earGeo = new THREE.CapsuleGeometry(0.011, 0.125, 3, 6);
+  const earGeo = new THREE.CapsuleGeometry(0.011, 0.125, 2, 5);
   const earMat = clay(0x7c350d);
 
   for (const offset of [-0.095, 0, 0.095]) {
@@ -240,14 +237,14 @@ export function buildHangingSign(
 
   // Chunky wooden signboard hanging clearly outside the eave.
   const board = new THREE.Mesh(
-    new RoundedBoxGeometry(0.18, 0.14, 0.036, 2, 0.014),
+    new RoundedBoxGeometry(0.18, 0.14, 0.036, 1, 0.014),
     wood
   );
   board.position.set(bx + 0.23, by - 0.125, 0.06);
   g.add(board);
 
   // Raised golden loaf badge on both faces of the plaque.
-  const badgeGeo = new THREE.IcosahedronGeometry(0.044, 2);
+  const badgeGeo = new THREE.IcosahedronGeometry(0.044, 1);
   for (const sz of [-1, 1]) {
     const badge = new THREE.Mesh(badgeGeo, gold);
     badge.position.set(bx + 0.23, by - 0.125, 0.06 + sz * 0.019);

@@ -70,9 +70,9 @@ export const LIGHT = {
   ground: 0xe3a87e,
   hemiIntensity: 0.62,
   exposure: 0.96,
-  shadowRadius: 3.6,
-  shadowBlurSamples: 10,
-  shadowMapPx: 2048,
+  shadowRadius: 2.0,
+  shadowBlurSamples: 6,
+  shadowMapPx: 1024,
 } as const;
 
 /**

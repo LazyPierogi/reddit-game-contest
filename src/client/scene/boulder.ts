@@ -192,10 +192,13 @@ function domeStoneGeo(
 ): THREE.BufferGeometry {
   const key = `dome-${rx.toFixed(2)}-${height.toFixed(2)}-${rz.toFixed(2)}-${variant}-${topHex}-${mossy ? 1 : 0}`;
   return cached(key, () => {
-    const base = new THREE.SphereGeometry(1, 22, 16);
+    const wSeg = rx > 0.25 ? 15 : 12;
+    const hSeg = rx > 0.25 ? 11 : 9;
+    const base = new THREE.SphereGeometry(1, wSeg, hSeg);
     base.deleteAttribute('normal');
     base.deleteAttribute('uv');
     const g = mergeVertices(base);
+    base.dispose();
     const pos = g.getAttribute('position') as THREE.BufferAttribute;
     const uvs = new Float32Array(pos.count * 2);
     const col = new Float32Array(pos.count * 3);
@@ -257,10 +260,11 @@ function domeStoneGeo(
 /** Plump clay leaf bud for tucking snugly around the boulder base. */
 function miniBudGeo(h: number, r: number): THREE.BufferGeometry {
   return cached(`mbud-${h.toFixed(2)}-${r.toFixed(2)}`, () => {
-    const base = new THREE.SphereGeometry(1, 9, 7);
+    const base = new THREE.SphereGeometry(1, 6, 4);
     base.deleteAttribute('normal');
     base.deleteAttribute('uv');
     const g = mergeVertices(base);
+    base.dispose();
     const pos = g.getAttribute('position') as THREE.BufferAttribute;
     const col = new Float32Array(pos.count * 3);
     const rootCol = new THREE.Color(0x4b6817);

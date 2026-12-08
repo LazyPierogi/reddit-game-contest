@@ -30,6 +30,7 @@ function faceYaw(a: THREE.Vector3, b: THREE.Vector3): number {
  */
 export function placeIdle(d: Diorama, p: Puzzle, board: Board): void {
   d.actors.clear();
+  d.markDirty();
   const goals = [p.main, ...p.stars];
   if (goals.some((g) => g.type === 'boat')) {
     const route = boatRoute(board);
@@ -104,6 +105,25 @@ function smoothPath(points: THREE.Vector3[]): THREE.CurvePath<THREE.Vector3> {
   return path;
 }
 
+/** A reeds or bush cell on the route that rustles when passed. */
+type Brush = { cell: number; at: THREE.Vector3 };
+
+/**
+ * How close (in cells) to the cell centre an actor must be to rustle reeds or
+ * a bush. Keep it above ~0.15: a sharp turn cuts the corner that close.
+ */
+const BRUSH_RADIUS = 0.22;
+
+/** The reeds and bushes along a route, in the order the route reaches them. */
+function brushAlong(d: Diorama, board: Board, cells: number[]): Brush[] {
+  return cells.flatMap((i) => {
+    const c = board.cells[i];
+    return c && (c.struct === 'bush' || c.ground === 'reeds')
+      ? [{ cell: i, at: d.cellPosition(i) }]
+      : [];
+  });
+}
+
 /** Fraction of the distance covered at time fraction t: ease in, cruise, ease out. */
 function trapezoid(t: number): number {
   const r = RAMP;
@@ -125,7 +145,8 @@ async function travel(
   points: THREE.Vector3[],
   cellsPerSecond: number,
   hop: number,
-  stride: number
+  stride: number,
+  brush: Brush[] = []
 ): Promise<void> {
   const path = smoothPath(points);
   const length = path.getLength();
@@ -141,6 +162,14 @@ async function travel(
     const u = trapezoid(t);
     const walked = u * length;
     actor.position.copy(path.getPointAt(u));
+    // Reeds and bushes rustle once, when the actor first comes close.
+    for (let k = brush.length - 1; k >= 0; k--) {
+      const b = brush[k]!;
+      if (Math.hypot(actor.position.x - b.at.x, actor.position.z - b.at.z) < BRUSH_RADIUS) {
+        d.wiggle(b.cell);
+        brush.splice(k, 1);
+      }
+    }
     // Hops fade in and out so the actor lands cleanly at both ends.
     const fade = Math.min(1, walked / 0.3, (length - walked) / 0.3);
     actor.position.y +=
@@ -148,6 +177,19 @@ async function travel(
     heading += wrapAngle(headingAt(Math.min(1, u + 0.001)) - heading);
     const turnIn = Math.min(1, walked / 0.4);
     actor.rotation.y = startYaw + (heading - startYaw) * easeInOut(turnIn);
+  });
+}
+
+/** How long a walker takes to turn around once the goal is reached. */
+const TURN_TO_PLAYER_MS = 280;
+
+/** After arriving, the walker turns to face the player, back to the building. */
+async function faceCamera(d: Diorama, actor: THREE.Object3D): Promise<void> {
+  const from = actor.rotation.y;
+  const to =
+    from + wrapAngle(faceYaw(actor.position, d.camera.position) - from);
+  await d.animateScaled(TURN_TO_PLAYER_MS, (t) => {
+    actor.rotation.y = from + (to - from) * easeInOut(t);
   });
 }
 
@@ -184,7 +226,15 @@ export async function sailBoat(
   boat.position.copy(points[0]!);
   d.actors.add(boat);
   if (points.length > 1)
-    await travel(d, boat, points, MOTION.boatCellsPerSecond, 0.015, 1.4);
+    await travel(
+      d,
+      boat,
+      points,
+      MOTION.boatCellsPerSecond,
+      0.015,
+      1.4,
+      brushAlong(d, board, route.path)
+    );
   if (!route.ok) {
     await bump(d, boat);
     say(boat.position.clone().add(new THREE.Vector3(0, 0.6, 0)), '?');
@@ -214,10 +264,22 @@ export async function walk(
     return p;
   });
   walker.position.copy(points[0]!); // where placeIdle() left them waiting
+  // Step out facing the way they walk, never sideways or backwards.
+  if (points.length > 1)
+    walker.rotation.y = faceYaw(points[0]!, points[1]!);
   d.actors.add(walker);
   if (points.length > 1)
-    await travel(d, walker, points, MOTION.walkCellsPerSecond, 0.05, 0.8);
-  if (!route.ok) {
+    await travel(
+      d,
+      walker,
+      points,
+      MOTION.walkCellsPerSecond,
+      0.05,
+      0.8,
+      brushAlong(d, board, route.path)
+    );
+  if (route.ok) await faceCamera(d, walker);
+  else {
     await bump(d, walker);
     say(walker.position.clone().add(new THREE.Vector3(0, 0.55, 0)), '?');
   }
@@ -232,6 +294,7 @@ export async function bringToLife(
   say: Say
 ): Promise<void> {
   d.actors.clear();
+  d.markDirty();
   const goals = [p.main, ...p.stars];
   if (goals.some((g) => g.type === 'boat')) await sailBoat(d, board, say);
   const walks = goals.filter(

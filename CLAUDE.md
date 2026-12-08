@@ -42,6 +42,7 @@ Avoid: AI-slop look, on-the-nose Reddit theming (karma, Snoo), common ideas (spa
 - [docs/prototype/](docs/prototype/): paper prototype kit and the reference rules engine (`paper_kit.py`).
 - [docs/STARTUP_CHECKLIST.md](docs/STARTUP_CHECKLIST.md): orientation and bootstrap integrity.
 - [docs/CODEBASE_MAP.md](docs/CODEBASE_MAP.md): ownership map.
+- [docs/RENDERING_PERFORMANCE.md](docs/RENDERING_PERFORMANCE.md): mobile GPU/CPU budgets, TBDR studio pipeline, static batching, water/geometry rules, and visual-parity checks — read before changing 3D props, shaders, terrain/water, animations, or HUD overlays.
 - [docs/VERIFICATION_MATRIX.md](docs/VERIFICATION_MATRIX.md): proof routes.
 - [docs/SECURITY.md](docs/SECURITY.md): security profile and deploy gate.
 

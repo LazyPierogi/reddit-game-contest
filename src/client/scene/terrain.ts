@@ -8,7 +8,7 @@ import { buildTuftGeometry } from './flora.ts';
 import { surface } from './surfaces.ts';
 import { WaterSurface } from './water.ts';
 
-const GROUND_SUBDIV = 20; // vertices per cell edge
+const GROUND_SUBDIV = 14; // vertices per cell edge (edgeDense packs vertices into seams)
 const FILTER = 0.34; // half-width of the box filter, in cells
 const CORNER = 0.25; // rounded island corners, in cells
 /** Subtle hand-sculpted meander on riverbanks (shared with water depth). */
@@ -354,9 +354,10 @@ export class Terrain {
     this.water.tick(dt);
   }
 
-  /** Exact heightfield elevation at (x, z), shared with water depth sampling. */
+  /** Fast heightfield elevation at (x, z) for water depth sampling (early-outs dry land). */
   private evalHeight(x: number, z: number): number {
     const w = sampleChannel(this.channel, this.n, x, z);
+    if (w <= 0.32) return LEVEL.land;
     const dig = smoothstep(0.32, 0.72, w);
     const wx = x + this.n / 2 + SEAM.warp * (blotch(z * 2.3 + 11, x * 0.9) - 0.5) * 2;
     const wz = z + this.n / 2 + SEAM.warp * (blotch(x * 2.3 + 5, z * 0.9) - 0.5) * 2;
@@ -493,6 +494,36 @@ export class Terrain {
     uv.needsUpdate = true;
     this.skirt.computeVertexNormals();
     this.skirt.computeBoundingSphere();
+  }
+
+  /** World-space shadow centre for tight stage scissor bounds. */
+  get shadowPos(): THREE.Vector3 {
+    return this.shadow.position;
+  }
+
+  /** Animated translucent river surface mesh (rendered as live overlay when board is static). */
+  get waterSurfaceMesh(): THREE.Mesh {
+    return this.water.surfaceMesh;
+  }
+
+  dispose(): void {
+    this.ground.geo.dispose();
+    this.skirt.dispose();
+    this.water.dispose();
+    this.tufts.geometry.dispose();
+    (this.tufts.material as THREE.Material).dispose();
+    this.group.traverse((o) => {
+      if (o instanceof THREE.Mesh && o !== this.tufts) {
+        if (o.geometry !== this.ground.geo && o.geometry !== this.skirt) {
+          o.geometry.dispose();
+        }
+        const m = o.material as THREE.MeshBasicMaterial | THREE.MeshStandardMaterial;
+        if (o === this.shadow || o.position.y < LEVEL.slabBottom) {
+          m.map?.dispose();
+          m.dispose();
+        }
+      }
+    });
   }
 
   /** Tight dark contact edge right under the slab, square like the board. */

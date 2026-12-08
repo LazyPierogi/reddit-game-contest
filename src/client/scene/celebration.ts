@@ -74,6 +74,7 @@ export class CelebrationController {
   private elapsed = 0;
   private mainBeatFired = false;
   private wave2Fired = false;
+  private actorsHopping = false;
 
   private onGoalBeat: ((index: number) => void) | null = null;
   private onGlow: ((level: number) => void) | null = null;
@@ -97,6 +98,19 @@ export class CelebrationController {
 
   get isActive(): boolean {
     return this.active;
+  }
+
+  /** True while board props themselves are bouncing (first ~1.5s of victory). */
+  get hasPropAnim(): boolean {
+    return this.active && this.bounces.length > 0;
+  }
+
+  /** True while shadow-casting objects (props or hopping actors) are moving. */
+  get needsShadowUpdate(): boolean {
+    return (
+      this.active &&
+      (this.bounces.length > 0 || this.elapsed < 2.2 || this.actorsHopping)
+    );
   }
 
   /** Lazily builds GPU resources once on the first victory. */
@@ -145,6 +159,7 @@ export class CelebrationController {
     this.elapsed = 0;
     this.mainBeatFired = false;
     this.wave2Fired = false;
+    this.actorsHopping = false;
     this.onGoalBeat = opts.onGoalBeat ?? null;
     this.onGlow = opts.onGlow ?? null;
     this.getAzimuth = opts.getAzimuth;
@@ -244,6 +259,7 @@ export class CelebrationController {
   stop(): void {
     if (!this.active && !this.built) return;
     this.active = false;
+    this.actorsHopping = false;
     this.group.visible = false;
 
     for (const b of this.bounces) b.obj.scale.set(1, 1, 1);
@@ -367,6 +383,7 @@ export class CelebrationController {
   }
 
   private tickActors(t: number): void {
+    this.actorsHopping = false;
     for (let i = 0; i < this.actorRest.length; i++) {
       const a = this.actorRest[i]!;
       if (a.kind === 'boat') {
@@ -404,6 +421,7 @@ export class CelebrationController {
         }
       }
 
+      if (yOff > 0) this.actorsHopping = true;
       a.obj.position.y = a.y0 + yOff;
       a.obj.rotation.y = a.rotY0 + spin;
       a.obj.scale.set(

@@ -104,10 +104,17 @@ function domeFill(ctx: Ctx, x: number, y: number, r: number, peak = 255): void {
   ctx.fill();
 }
 
+const shadeCache = new Map<string, string>();
 function shade(hex: string, f: number): string {
-  const c = new THREE.Color(hex);
-  c.multiplyScalar(f);
-  return `#${c.getHexString()}`;
+  const key = `${hex}|${f}`;
+  let out = shadeCache.get(key);
+  if (!out) {
+    const c = new THREE.Color(hex);
+    c.multiplyScalar(f);
+    out = `#${c.getHexString()}`;
+    shadeCache.set(key, out);
+  }
+  return out;
 }
 
 function speckle(ctx: Ctx, rnd: () => number, s: number, n: number, colors: readonly string[], rMin: number, rMax: number): void {
@@ -265,7 +272,7 @@ const gravel: Paint = (c, b, rnd, s) => {
   b.fillStyle = '#262626';
   b.fillRect(0, 0, s, s);
   const tones = ['#f6e6cd', '#efd9b8', '#e7cca4', '#faedd8', '#e2c59c'];
-  for (let k = 0; k < 350; k++) {
+  for (let k = 0; k < 220; k++) {
     const x = rnd() * s;
     const y = rnd() * s;
     const r = 8 + rnd() * 7;
