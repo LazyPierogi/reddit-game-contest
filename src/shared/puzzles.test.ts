@@ -35,6 +35,13 @@ const OPENNESS = {
  */
 const PENDING_REDESIGN = new Set<number>([]);
 
+/**
+ * Agreed exceptions to the layout limit (Mario, 2026-12-08). #1 is the gentle
+ * first day: once houses beside the spring counted as riverside, it had 95
+ * layouts. Its 2 plans and its trick did not change, so it stays.
+ */
+const LAYOUT_MAX_EXCEPTION: Record<number, number> = { 1: 100 };
+
 type Plan = { place: Partial<Record<PlaceKind, string[]>>; pickaxe?: string[] };
 
 /** The obvious plan per puzzle: it misses exactly the star the trick earns. */
@@ -147,12 +154,13 @@ describe('daily puzzles', () => {
 
       it('is open enough: 2 to 3 plans, 10 to 50 layouts', () => {
         // One layout past the limit is enough to know a puzzle is too loose.
-        const { plans, layouts } = openness(p, OPENNESS.layouts.max + 1);
+        const max = LAYOUT_MAX_EXCEPTION[p.id] ?? OPENNESS.layouts.max;
+        const { plans, layouts } = openness(p, max + 1);
         const inBand =
           plans >= OPENNESS.plans.min &&
           plans <= OPENNESS.plans.max &&
           layouts >= OPENNESS.layouts.min &&
-          layouts <= OPENNESS.layouts.max;
+          layouts <= max;
         const seen = `${plans} plans, ${layouts} layouts`;
         if (PENDING_REDESIGN.has(p.id))
           assert.equal(
@@ -163,7 +171,7 @@ describe('daily puzzles', () => {
         else
           assert.ok(
             inBand,
-            `${seen}: need ${OPENNESS.plans.min} to ${OPENNESS.plans.max} plans and ${OPENNESS.layouts.min} to ${OPENNESS.layouts.max} layouts`
+            `${seen}: need ${OPENNESS.plans.min} to ${OPENNESS.plans.max} plans and ${OPENNESS.layouts.min} to ${max} layouts`
           );
       });
 

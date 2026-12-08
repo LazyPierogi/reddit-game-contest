@@ -258,6 +258,9 @@ function search(
     for (const i of strikes) b.cells[i]!.carved = true;
     const flow = flowDistances(b);
     const touches = (i: number) => neighbors(n, i).some((x) => flow.has(x));
+    // Riverside only: the spring looks like water, so its neighbours are bank.
+    const onBank = (i: number) =>
+      touches(i) || neighbors(n, i).some((x) => x === spring);
     if (p.main.type === 'boat' || has('boat')) {
       const jetty = findStruct(b, new Set(['jetty']));
       if (!jetty.some(touches)) return false;
@@ -320,14 +323,14 @@ function search(
       const next: number[][] = [];
       // Homes on the riverbank count too.
       const homesOnBank = findStruct(b, new Set(['home'])).filter(
-        touches
+        onBank
       ).length;
       for (const hs of houseSets) {
-        const have = homesOnBank + hs.filter(touches).length;
+        const have = homesOnBank + hs.filter(onBank).length;
         const need = Math.max(0, riverside.n - have);
         if (hs.length + need > count('house')) continue;
         const bank = b.cells.flatMap((_, i) =>
-          meadowFree(i) && touches(i) && !hs.includes(i) ? [i] : []
+          meadowFree(i) && onBank(i) && !hs.includes(i) ? [i] : []
         );
         for (const extra of subsets(bank, need)) next.push([...hs, ...extra]);
       }

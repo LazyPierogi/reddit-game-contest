@@ -5,8 +5,9 @@
 import type { Puzzle } from './engine.ts';
 import { PUZZLES } from './puzzles.ts';
 
-/** Clayhaven #1 is this UTC day. */
-export const FIRST_DAY = '2026-11-13';
+/** Clayhaven #1 is this UTC day: the first judging day (Mario, 2026-12-08).
+ * Days before it get 0 or a negative number; only old test posts have them. */
+export const FIRST_DAY = '2026-12-09';
 
 /** First judging day (2026-12-09 to 2026-12-16): it shows PUZZLES[0]. */
 export const ROTATION_START = '2026-12-09';

@@ -602,7 +602,8 @@ describe('water and routes', () => {
 describe('daily rotation', () => {
   it('numbers days from the first day in UTC', () => {
     assert.equal(dayNumber(FIRST_DAY), 1);
-    assert.equal(dayNumber('2026-11-14'), 2);
+    assert.equal(dayNumber('2026-12-10'), 2);
+    assert.equal(dayNumber('2026-12-16'), 8);
     assert.equal(dayKeyOf(new Date('2026-11-13T23:59:59Z')), '2026-11-13');
   });
 

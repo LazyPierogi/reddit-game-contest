@@ -612,12 +612,18 @@ export function checkGoal(board: Board, goal: Goal): boolean {
       );
     case 'forest':
       return clusterSize(board, new Set(['tree'])) >= goal.n;
-    case 'riverside':
-      // Every house counts, homes included (as in the 'houses' goal).
+    case 'riverside': {
+      // Every house counts, homes included (as in the 'houses' goal). The
+      // spring looks like water, so a house beside it is on the riverbank.
+      const spring = findStruct(board, new Set(['spring']));
       return (
-        findStruct(board, HOUSES).filter((h) => touchesFlow(board, flowing, h))
-          .length >= goal.n
+        findStruct(board, HOUSES).filter(
+          (h) =>
+            touchesFlow(board, flowing, h) ||
+            neighbors(board.size, h).some((x) => spring.includes(x))
+        ).length >= goal.n
       );
+    }
   }
 }
 

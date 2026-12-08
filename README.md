@@ -43,7 +43,7 @@ The land shapes each day too: fruit bushes let people pass but you can't build o
 
 ## What's new every day
 
-- **One new village a day**, the same for everyone. I make each one by hand, and a solver checks it before it goes live. When I played my own first week, too many puzzles felt like they had one right answer, so now the solver counts the real plans: each puzzle must allow 2 to 3 different ways to solve it and 10 to 50 different three-star villages. There is a trick, but there's still room to make the village yours.
+- **One new village a day**, the same for everyone. I make each one by hand, and a solver checks it before it goes live. When I played my own first week, too many puzzles felt like they had one right answer, so now the solver counts the real plans: each puzzle must allow 2 to 3 different ways to solve it and still leave dozens of different three-star villages. There is a trick, but there's still room to make the village yours.
 - **A daily post** appears in the subreddit just after midnight UTC. Each post keeps its own day, so you can go back and finish a village you missed.
 - **Share your village.** When you solve the day, Share posts a picture of your diorama and your stars as a comment under the day's post. Everyone solves the same puzzle, so the comments show how differently people built it. This is the part I like most: you scroll through other villages, spot the trick someone else found, and go back for your third star.
 
