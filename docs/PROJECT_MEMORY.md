@@ -70,6 +70,8 @@
 | Project scaffold (build config, tsconfig, eslint, server bootstrap) | `reddit/devvit-template-threejs`, Copyright (c) 2025 Reddit Inc. | BSD-3-Clause; keep its notice in `THIRD_PARTY_NOTICES.md` | Root config files, `tools/` |
 | three.js and its `RoundedBoxGeometry` addon | npm `three` 0.187.0 | MIT | Bundled in the client |
 | Fonts, textures, audio | None yet; the client uses system fonts and procedural geometry | n/a | n/a |
+| Trailer fonts: Fraunces, Nunito | Google Fonts repository (`google/fonts`, `ofl/fraunces`, `ofl/nunito`) | SIL OFL 1.1; license files sit next to the fonts | `docs/art/trailer/public/fonts/`, trailer video only, not the game |
+| Trailer tooling | npm `remotion` 4.0.549 (Remotion license: free for individuals and companies of up to 3 people) | Remotion license | `docs/art/trailer/`, not shipped with the game |
 
 ## Open Questions
 
