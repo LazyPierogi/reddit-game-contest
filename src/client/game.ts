@@ -79,6 +79,12 @@ const ui = {
   result: $('result'),
   resultText: $('result-text'),
   share: $<HTMLButtonElement>('share'),
+  celebrate: $('celebrate'),
+  celStars: $('cel-stars'),
+  celTitle: $('cel-title'),
+  celSub: $('cel-sub'),
+  celShare: $<HTMLButtonElement>('cel-share'),
+  celClose: $<HTMLButtonElement>('cel-close'),
   toast: $('toast'),
   coach: $('coach'),
   labels: $('labels'),
@@ -123,6 +129,8 @@ let actions: Action[] = [];
 let state: GameState;
 let tool: Tool | null = null;
 let busy = false;
+let celebrating = false;
+let labelRestoreTimer = 0;
 let saveTimer = 0;
 let bubbles: { el: HTMLElement; at: THREE.Vector3 }[] = [];
 let labels: { el: HTMLElement; cell: number; at: THREE.Vector3 }[] = [];
@@ -385,15 +393,118 @@ function setNote(open: boolean): void {
   ui.noteToggle.setAttribute('aria-expanded', String(open));
 }
 
+/** Builds a crisp sculpted clay-style SVG star for the celebration stamp. */
+function makeStarSvg(): SVGSVGElement {
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('aria-hidden', 'true');
+  const path = document.createElementNS(ns, 'path');
+  path.setAttribute(
+    'd',
+    'M12 2.4c.5 0 .95.28 1.18.73l2.24 4.54 5.01.73c.5.07.92.42 1.08.9.15.48.02 1-.34 1.35l-3.63 3.54.86 4.99c.09.5-.12 1-.53 1.3-.41.3-.95.34-1.4.1L12 18.24l-4.47 2.36c-.45.24-.99.2-1.4-.1-.41-.3-.62-.8-.53-1.3l.86-4.99-3.63-3.54c-.36-.35-.49-.87-.34-1.35.16-.48.58-.83 1.08-.9l5.01-.73 2.24-4.54A1.32 1.32 0 0 1 12 2.4Z'
+  );
+  path.setAttribute('fill', 'currentColor');
+  svg.append(path);
+  return svg;
+}
+
+/** Triggers a crisp CSS pop on a header/sidebar goal indicator when its 3D beat fires. */
+function popGoalBeat(index: number): void {
+  if (index < 0) {
+    ui.sumMark.classList.remove('pop');
+    void ui.sumMark.offsetWidth;
+    ui.sumMark.classList.add('pop');
+    const mainMark = ui.goals.querySelector('.goal.main .mark');
+    if (mainMark instanceof HTMLElement) {
+      mainMark.classList.remove('pop');
+      void mainMark.offsetWidth;
+      mainMark.classList.add('pop');
+    }
+    return;
+  }
+  const celStar = ui.celStars.children[index];
+  if (celStar instanceof HTMLElement) {
+    celStar.classList.add('earned', 'pop');
+  }
+  const sumStar = ui.sumStars.children[index];
+  if (sumStar instanceof HTMLElement) {
+    sumStar.classList.remove('pop');
+    void sumStar.offsetWidth;
+    sumStar.classList.add('pop');
+  }
+  const bonusMarks = ui.goals.querySelectorAll('.goal.bonus .mark');
+  const mark = bonusMarks[index];
+  if (mark instanceof HTMLElement) {
+    mark.classList.remove('pop');
+    void mark.offsetWidth;
+    mark.classList.add('pop');
+  }
+}
+
+function stopCelebration(): void {
+  clearTimeout(labelRestoreTimer);
+  ui.labels.classList.remove('celebrating');
+  if (!celebrating && ui.celebrate.hidden) return;
+  celebrating = false;
+  ui.celebrate.hidden = true;
+  diorama.stopCelebration();
+}
+
+function startCelebration(result: Result): void {
+  const earned = result.stars.filter(Boolean).length;
+  const perfect = earned === result.stars.length;
+  celebrating = true;
+  if (perfect) {
+    nudgeTool = null;
+    coach(null);
+    renderTray();
+  }
+
+  ui.celebrate.dataset.tier = perfect ? 'perfect' : 'clear';
+  ui.celTitle.textContent = perfect ? 'Every goal met!' : 'Goal complete!';
+  ui.celSub.textContent = perfect
+    ? 'A thriving little world'
+    : earned === 0
+      ? '3 bonus stars left'
+      : `${earned} of ${result.stars.length} stars · ${result.stars.length - earned} left`;
+  ui.celStars.replaceChildren(
+    ...result.stars.map(() => {
+      const slot = document.createElement('span');
+      slot.className = 'cel-star';
+      slot.append(makeStarSvg());
+      return slot;
+    })
+  );
+  ui.celebrate.hidden = false;
+  // While the celebration ribbon shows Share, hide the duplicate compact result bar.
+  ui.result.hidden = true;
+
+  // Gently hush DOM name pills during the 3D star flourish, then bring them back.
+  ui.labels.classList.add('celebrating');
+  clearTimeout(labelRestoreTimer);
+  labelRestoreTimer = window.setTimeout(
+    () => ui.labels.classList.remove('celebrating'),
+    2700
+  );
+
+  diorama.celebrate(puzzle, result, (idx) => popGoalBeat(idx));
+}
+
 /** The day's goals as a paper note: what you must do, then what earns stars. */
 function renderGoals(result: Result | null): void {
   const main = result ? result.main : null;
   ui.noteToggle.dataset.state = main === null ? 'idle' : main ? 'yes' : 'no';
   ui.sumMark.textContent = main === null ? '' : main ? '✓' : '✕';
   ui.sumText.textContent = puzzle.main.text;
-  ui.sumStars.textContent = puzzle.stars
-    .map((_, k) => (result?.stars[k] ? '★' : '☆'))
-    .join('');
+  ui.sumStars.replaceChildren(
+    ...puzzle.stars.map((_, k) => {
+      const s = document.createElement('span');
+      s.className = 's';
+      s.textContent = result?.stars[k] ? '★' : '☆';
+      return s;
+    })
+  );
   ui.sumStars.setAttribute(
     'aria-label',
     `${result?.stars.filter(Boolean).length ?? 0} of ${puzzle.stars.length} bonus stars`
@@ -496,6 +607,7 @@ function scheduleSave(lived: boolean): Promise<Result | null> {
 }
 
 function commit(next: Action[], placed?: number): void {
+  stopCelebration();
   actions = next;
   state = replay(puzzle, actions).state;
   diorama.sync(state.board, placed);
@@ -552,6 +664,7 @@ function setSpeed(fast: boolean): void {
 async function live(): Promise<void> {
   if (busy) return;
   busy = true;
+  stopCelebration();
   setNote(false);
   ui.speed.hidden = false;
   diorama.setHighlights([]);
@@ -562,15 +675,26 @@ async function live(): Promise<void> {
   const local = evaluate(puzzle, state.board);
   await bringToLife(diorama, puzzle, state.board, say);
   ui.speed.hidden = true;
-  const server = await scheduleSave(true);
+  const savePromise = scheduleSave(true);
   busy = false;
   ui.labels.classList.remove('quiet');
-  const result = server ?? local;
   advanceCoach('lived');
-  maybeHint(result);
+  maybeHint(local);
   selectTool(tool);
-  showResult(result);
-  showBlockers(state.board);
+  showResult(local);
+  if (local.main) {
+    startCelebration(local);
+  } else {
+    showBlockers(state.board);
+  }
+  const server = await savePromise;
+  if (
+    server &&
+    (server.main !== local.main ||
+      server.stars.some((s, i) => s !== local.stars[i]))
+  ) {
+    showResult(server);
+  }
 }
 
 async function shareShot(): Promise<void> {
@@ -583,6 +707,7 @@ async function shareShot(): Promise<void> {
     return;
   }
   ui.share.disabled = true;
+  ui.celShare.disabled = true;
   try {
     await share(dayKey, diorama.capture());
     toast('Shared as a comment');
@@ -591,6 +716,7 @@ async function shareShot(): Promise<void> {
     toast('Sharing failed');
   } finally {
     ui.share.disabled = false;
+    ui.celShare.disabled = false;
   }
 }
 
@@ -613,7 +739,7 @@ type DragState = {
 let drag: DragState | null = null;
 
 function refreshIdleAfterOrbit(): void {
-  if (!busy && ui.result.hidden) resetScene();
+  if (!busy && !celebrating && ui.result.hidden) resetScene();
 }
 
 ui.canvas.addEventListener('pointerdown', (e) => {
@@ -711,6 +837,12 @@ ui.noteToggle.addEventListener('click', () =>
   setNote(!ui.top.classList.contains('open'))
 );
 ui.share.addEventListener('click', () => void shareShot());
+ui.celShare.addEventListener('click', () => void shareShot());
+ui.celClose.addEventListener('click', () => {
+  ui.celebrate.hidden = true;
+  // Restore compact Share control while keeping the 3D living afterglow active.
+  ui.result.hidden = false;
+});
 
 // ---------------------------------------------------------------- start
 

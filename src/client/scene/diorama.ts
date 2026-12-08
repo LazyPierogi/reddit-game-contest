@@ -8,8 +8,11 @@ import {
   walkable,
   type Board,
   type Cell,
+  type Puzzle,
+  type Result,
 } from '../../shared/engine.ts';
-import { BASE, CAMERA, CAPTURE, LEVEL, LIGHT, MOTION, PALETTE } from './look.ts';
+import { CelebrationController } from './celebration.ts';
+import { BASE, CAMERA, CAPTURE, LEVEL, LIGHT, MOTION, PALETTE, STUDIO } from './look.ts';
 import {
   baseKind,
   buildProp,
@@ -17,6 +20,7 @@ import {
   tickFoam,
   type PropSpec,
 } from './props.ts';
+import { StudioPipeline } from './studio.ts';
 import { roundCorner, Terrain } from './terrain.ts';
 
 /**
@@ -58,9 +62,11 @@ export class Diorama {
   readonly camera = new THREE.PerspectiveCamera(CAMERA.fovDeg, 1, 1, 400);
   readonly actors = new THREE.Group();
   private readonly opts: DioramaOptions;
+  private readonly studio: StudioPipeline;
   private readonly sun = new THREE.DirectionalLight(LIGHT.sun, LIGHT.sunIntensity);
   private readonly world = new THREE.Group();
   private readonly propsGroup = new THREE.Group();
+  private readonly celebration = new CelebrationController();
   private terrain: Terrain | null = null;
   private board: Board | null = null;
   private props = new Map<number, PropEntry>();
@@ -82,6 +88,15 @@ export class Diorama {
   private azimuthVel = 0;
   private onOrbitSettled: (() => void) | null = null;
   private cameraDist = 30;
+  private zoomScale = 1;
+  private showcase: {
+    elapsed: number;
+    dur: number;
+    az0: number;
+    azDelta: number;
+    z0: number;
+    zTarget: number;
+  } | null = null;
   private lastTime = 0;
   private running = false;
   private tickers: ((dt: number, now: number) => void)[] = [];
@@ -105,6 +120,10 @@ export class Diorama {
     // Variance shadows: smooth soft penumbras with no PCF stipple.
     this.renderer.shadowMap.type = THREE.VSMShadowMap;
 
+    this.studio = new StudioPipeline(this.renderer);
+    this.scene.environment = this.studio.environment;
+    this.scene.environmentIntensity = STUDIO.envIntensity;
+
     const hemi = new THREE.HemisphereLight(
       LIGHT.sky,
       LIGHT.ground,
@@ -117,7 +136,7 @@ export class Diorama {
     this.sun.shadow.bias = -0.0006;
     this.sun.shadow.normalBias = 0.02;
     this.scene.add(hemi, this.sun, this.sun.target, this.world);
-    this.world.add(this.propsGroup, this.actors);
+    this.world.add(this.propsGroup, this.actors, this.celebration.group);
 
     this.refusal = new THREE.Mesh(
       ringGeometry(),
@@ -141,8 +160,14 @@ export class Diorama {
     this.relayout();
   }
 
+  /** Draw calls and triangles of the main 3D scene pass (excluding post-FX). */
+  get renderStats(): { calls: number; triangles: number } {
+    return this.studio.stats;
+  }
+
   /** Builds an empty board of the puzzle size. */
   setSize(n: number): void {
+    this.stopCelebration(true);
     this.flagProps([]);
     if (this.terrain) this.world.remove(this.terrain.group);
     this.terrain = new Terrain(n);
@@ -169,8 +194,8 @@ export class Diorama {
     this.highlight.renderOrder = 3;
     this.world.add(this.highlight);
     const s = this.sun.shadow.camera;
-    s.left = s.bottom = -n * 0.85;
-    s.right = s.top = n * 0.85;
+    s.left = s.bottom = -n * 0.74;
+    s.right = s.top = n * 0.74;
     s.updateProjectionMatrix();
     this.fit();
   }
@@ -336,14 +361,73 @@ export class Diorama {
     });
   }
 
+  /** Triggers the full 3D celebration choreography for a solved diorama. */
+  celebrate(
+    puzzle: Puzzle,
+    result: Result,
+    onGoalBeat?: (index: number) => void
+  ): void {
+    if (!this.board || !result.main) return;
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const isPerfect = result.stars.every(Boolean);
+    this.celebration.play({
+      board: this.board,
+      puzzle,
+      result,
+      props: this.props,
+      actors: this.actors,
+      cellPosition: (i, y = 0) => this.cellPosition(i, y),
+      getAzimuth: () => this.azimuth,
+      reducedMotion: reduced,
+      onGoalBeat,
+      onGlow: (level) => {
+        this.studio.setCelebrationGlow(level);
+        this.sun.intensity = LIGHT.sunIntensity * (1 + level * 0.14);
+      },
+    });
+    if (!reduced) {
+      this.azimuthVel = 0;
+      this.onOrbitSettled = null;
+      this.showcase = {
+        elapsed: 0,
+        dur: isPerfect ? 2.3 : 1.55,
+        az0: this.azimuth,
+        azDelta: isPerfect ? 0.5 : 0.24,
+        z0: this.zoomScale,
+        zTarget: isPerfect ? 0.945 : 0.972,
+      };
+    }
+  }
+
+  /** Stops the celebration choreography and restores lighting & camera zoom. */
+  stopCelebration(instant = false): void {
+    this.celebration.stop();
+    this.sun.intensity = LIGHT.sunIntensity;
+    this.showcase = null;
+    if (this.zoomScale !== 1) {
+      if (instant) {
+        this.zoomScale = 1;
+        this.applyOrbit();
+      } else {
+        const from = this.zoomScale;
+        void this.animate(260, (t) => {
+          this.zoomScale = from + (1 - from) * easeInOut(t);
+          this.applyOrbit();
+        });
+      }
+    }
+  }
+
   /** Stops any active spin inertia (e.g. when the player catches the board). */
   stopOrbit(): void {
+    this.showcase = null;
     this.azimuthVel = 0;
     this.onOrbitSettled = null;
   }
 
   /** Directly rotates the horizontal turntable angle by `deltaRad`. */
   orbitBy(deltaRad: number): void {
+    this.showcase = null;
     this.azimuthVel = 0;
     this.onOrbitSettled = null;
     this.azimuth += deltaRad;
@@ -587,7 +671,7 @@ export class Diorama {
    * three.js loads and the live scene lands on the same spot.
    */
   capture(kind: 'share' | 'still' = 'share'): string {
-    this.renderer.render(this.scene, this.camera);
+    this.studio.render(this.scene, this.camera, this.board?.size ?? 5);
     const src = this.opts.canvas;
     const r = this.boardRectPx();
     const out = document.createElement('canvas');
@@ -674,6 +758,17 @@ export class Diorama {
       return t < 1;
     });
 
+    if (this.showcase) {
+      this.showcase.elapsed += dt;
+      const u = Math.min(1, this.showcase.elapsed / this.showcase.dur);
+      const e = easeInOut(u);
+      this.azimuth = this.showcase.az0 + this.showcase.azDelta * e;
+      this.zoomScale =
+        this.showcase.z0 + (this.showcase.zTarget - this.showcase.z0) * e;
+      this.applyOrbit();
+      if (u >= 1) this.showcase = null;
+    }
+
     if (Math.abs(this.azimuthVel) > 0.01) {
       this.azimuth += this.azimuthVel * dt;
       this.azimuthVel *= Math.exp(-6.5 * dt);
@@ -725,7 +820,8 @@ export class Diorama {
         0.45 + 0.3 * Math.sin(now / 260);
     }
     this.tickers.forEach((fn) => fn(raw, now));
-    this.renderer.render(this.scene, this.camera);
+    this.celebration.tick(dt);
+    this.studio.render(this.scene, this.camera, this.board?.size ?? 5);
   }
 
   private squish(obj: THREE.Object3D): void {
@@ -767,6 +863,7 @@ export class Diorama {
     const w = canvas.clientWidth || window.innerWidth;
     const h = canvas.clientHeight || window.innerHeight;
     this.renderer.setSize(w, h, false);
+    this.studio.setSize(w, h);
     this.fit();
   }
 
@@ -774,14 +871,15 @@ export class Diorama {
   private applyOrbit(): void {
     const el = Math.PI / 2 - THREE.MathUtils.degToRad(CAMERA.elevationDeg);
     this.camera.position.setFromSphericalCoords(
-      this.cameraDist,
+      this.cameraDist * this.zoomScale,
       el,
       this.azimuth
     );
     this.camera.lookAt(0, 0, 0);
     this.camera.updateMatrixWorld();
-    // Sun at the upper left of the screen, whatever way the board faces.
+    // Sun and studio softbox at the upper left of the screen, whatever way the board faces.
     const a = this.azimuth;
+    this.scene.environmentRotation.y = a;
     this.sun.position.set(
       -Math.cos(a) * LIGHT.sunLeft - Math.sin(a) * LIGHT.sunBack,
       LIGHT.sunUp,

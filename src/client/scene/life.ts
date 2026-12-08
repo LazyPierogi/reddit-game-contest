@@ -15,7 +15,7 @@ import {
 } from '../../shared/engine.ts';
 import { easeInOut, type Diorama } from './diorama.ts';
 import { LEVEL, MOTION } from './look.ts';
-import { buildBoat, buildWalker, whoColor } from './props.ts';
+import { buildBoat, buildWalker } from './props.ts';
 
 export type Say = (at: THREE.Vector3, text: string) => void;
 
@@ -36,6 +36,7 @@ export function placeIdle(d: Diorama, p: Puzzle, board: Board): void {
     const spring = route.path[0];
     if (spring !== undefined) {
       const boat = buildBoat();
+      boat.userData.actorKind = 'boat';
       boat.position.copy(d.cellPosition(spring, LEVEL.water));
       const next = route.path[1];
       const jetty = findStruct(board, new Set(['jetty']))[0];
@@ -58,7 +59,8 @@ export function placeIdle(d: Diorama, p: Puzzle, board: Board): void {
       open.sort((a, b) => front(b) - front(a))[0] ??
       walkRoute(board, from, to).path[1] ??
       to;
-    const walker = buildWalker(whoColor(board.cells[from]?.who ?? null));
+    const walker = buildWalker(board.cells[from]?.who ?? null);
+    walker.userData.actorKind = 'walker';
     const home = d.cellPosition(from, d.standY(from));
     // Same spot walk() starts from, just outside the walls.
     const out = d.cellPosition(step, home.y).sub(home).normalize();
@@ -172,6 +174,7 @@ export async function sailBoat(
   const route = boatRoute(board);
   if (route.path.length === 0) return false;
   const boat = buildBoat();
+  boat.userData.actorKind = 'boat';
   const points = route.path.map((i) => d.cellPosition(i, LEVEL.water));
   const jetty = findStruct(board, new Set(['jetty']))[0];
   if (route.ok && jetty !== undefined) {
@@ -199,7 +202,8 @@ export async function walk(
   const to = parseCell(goal.to, board.size);
   const route = walkRoute(board, from, to);
   const who = board.cells[from]?.who ?? null;
-  const walker = buildWalker(whoColor(who));
+  const walker = buildWalker(who);
+  walker.userData.actorKind = 'walker';
   const points = route.path.map((i, k) => {
     const p = d.cellPosition(i, d.standY(i));
     // Start at the door and stop at the destination's door, not inside.

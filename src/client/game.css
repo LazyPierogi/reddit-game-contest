@@ -177,9 +177,53 @@ body {
 
 .sum-stars {
   flex: none;
+  display: inline-flex;
+  gap: 1px;
   font-size: 15px;
-  letter-spacing: 1px;
+  line-height: 1;
   color: var(--gold);
+}
+
+.sum-stars .s {
+  display: inline-block;
+  transform-origin: center;
+}
+
+.sum-stars .s.pop,
+.goal.bonus .mark.pop {
+  animation: star-pop 520ms cubic-bezier(0.22, 1.45, 0.36, 1) both;
+}
+
+.sum-mark.pop,
+.goal.main .mark.pop {
+  animation: mark-pop 440ms cubic-bezier(0.22, 1.4, 0.36, 1) both;
+}
+
+@keyframes star-pop {
+  0% {
+    transform: scale(0.35) rotate(-22deg);
+    opacity: 0.2;
+  }
+  58% {
+    transform: scale(1.42) rotate(8deg);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1) rotate(0deg);
+    opacity: 1;
+  }
+}
+
+@keyframes mark-pop {
+  0% {
+    transform: scale(0.45);
+  }
+  60% {
+    transform: scale(1.28);
+  }
+  100% {
+    transform: scale(1);
+  }
 }
 
 .chev {
@@ -558,6 +602,235 @@ body {
   display: none;
 }
 
+/* Tactile Victory Stamp Card: rises in the message lane without moving the board. */
+.celebrate {
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 8px 8px 10px;
+  border-radius: 18px;
+  border: 1.5px solid #e2c897;
+  background: linear-gradient(180deg, #fffdf7 0%, #fbf1df 100%);
+  box-shadow:
+    0 2px 0 rgba(196, 159, 98, 0.4),
+    0 8px 22px rgba(68, 48, 22, 0.16);
+  color: var(--ink);
+  animation: cel-rise 380ms cubic-bezier(0.2, 1.25, 0.35, 1) both;
+}
+
+.celebrate[hidden] {
+  display: none;
+}
+
+.celebrate[data-tier='perfect'] {
+  border-color: var(--gold);
+  background: linear-gradient(180deg, #fffdf5 0%, #faebd0 100%);
+  box-shadow:
+    0 2px 0 rgba(206, 152, 54, 0.52),
+    0 10px 26px rgba(132, 88, 22, 0.22),
+    0 0 0 2px rgba(240, 189, 76, 0.26);
+}
+
+.celebrate[data-tier='perfect']::after {
+  content: '';
+  position: absolute;
+  inset: -40% auto -40% -50%;
+  width: 42%;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 250, 232, 0.72) 50%,
+    transparent 100%
+  );
+  transform: skewX(-20deg) translateX(0);
+  pointer-events: none;
+  animation: cel-sheen 1.15s ease-out 550ms both;
+}
+
+@keyframes cel-rise {
+  from {
+    transform: translateY(14px) scale(0.94);
+    opacity: 0;
+  }
+  to {
+    transform: translateY(0) scale(1);
+    opacity: 1;
+  }
+}
+
+@keyframes cel-sheen {
+  from {
+    transform: skewX(-20deg) translateX(0);
+  }
+  to {
+    transform: skewX(-20deg) translateX(420%);
+  }
+}
+
+.cel-stars {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.cel-star {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  color: #ddd0ba;
+  transition: color 180ms ease;
+}
+
+.cel-star svg {
+  display: block;
+  width: 22px;
+  height: 22px;
+  transform: scale(0.86);
+  transition: transform 220ms ease;
+}
+
+.cel-star.earned {
+  color: #f0b53a;
+}
+
+.cel-star.earned svg {
+  filter: drop-shadow(0 2px 3px rgba(176, 114, 18, 0.34));
+  transform: scale(1);
+}
+
+.cel-star.pop svg {
+  animation: cel-star-pop 580ms cubic-bezier(0.2, 1.55, 0.32, 1) both;
+}
+
+.cel-star.pop::before {
+  content: '';
+  position: absolute;
+  inset: -2px;
+  border-radius: 50%;
+  border: 2px solid rgba(240, 189, 76, 0.85);
+  pointer-events: none;
+  animation: cel-ring 560ms ease-out both;
+}
+
+@keyframes cel-star-pop {
+  0% {
+    transform: scale(0.25) rotate(-32deg);
+    opacity: 0.25;
+  }
+  52% {
+    transform: scale(1.36) rotate(10deg);
+    opacity: 1;
+  }
+  78% {
+    transform: scale(0.94) rotate(-3deg);
+  }
+  100% {
+    transform: scale(1) rotate(0deg);
+    opacity: 1;
+  }
+}
+
+@keyframes cel-ring {
+  0% {
+    transform: scale(0.5);
+    opacity: 0.9;
+  }
+  100% {
+    transform: scale(1.75);
+    opacity: 0;
+  }
+}
+
+.cel-copy {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.cel-title {
+  font-size: 14px;
+  line-height: 1.2;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cel-sub {
+  font-size: 12px;
+  line-height: 1.25;
+  color: var(--ink-soft);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.btn.cel-share {
+  flex: none;
+  min-height: 36px;
+  min-width: 0;
+  padding: 0 13px;
+  border-radius: 12px;
+  border-color: var(--roof);
+  background: linear-gradient(180deg, #df7143 0%, #c85c34 100%);
+  color: #fffaf2;
+  font-size: 13px;
+  font-weight: 700;
+  box-shadow: 0 2px 6px rgba(176, 74, 34, 0.26);
+  transition: transform 140ms ease, filter 140ms ease;
+}
+
+.btn.cel-share:active:not(:disabled) {
+  transform: scale(0.95);
+}
+
+.cel-close {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--ink-soft);
+  cursor: pointer;
+}
+
+.cel-close:hover {
+  background: rgba(43, 36, 32, 0.08);
+  color: var(--ink);
+}
+
+.cel-close:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 1px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .celebrate,
+  .celebrate[data-tier='perfect']::after,
+  .cel-star.pop svg,
+  .cel-star.pop::before,
+  .sum-stars .s.pop,
+  .goal.bonus .mark.pop,
+  .sum-mark.pop,
+  .goal.main .mark.pop {
+    animation: none;
+  }
+}
+
 @keyframes rise {
   from {
     transform: translateY(8px);
@@ -663,6 +936,10 @@ body {
 
 .labels.quiet .label {
   opacity: 0.55;
+}
+
+.labels.celebrating .label {
+  opacity: 0.28;
 }
 
 .bubbles {
@@ -837,6 +1114,27 @@ body {
     right: auto;
     width: 300px;
     bottom: calc(100% + 10px);
+  }
+
+  .celebrate {
+    flex-wrap: wrap;
+    row-gap: 10px;
+    padding: 12px 34px 12px 14px;
+  }
+
+  .celebrate .cel-copy {
+    flex: 1 1 140px;
+  }
+
+  .celebrate .btn.cel-share {
+    width: 100%;
+    min-height: 38px;
+  }
+
+  .celebrate .cel-close {
+    position: absolute;
+    top: 8px;
+    right: 8px;
   }
 
   .perf {

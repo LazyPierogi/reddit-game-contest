@@ -10,8 +10,9 @@ import {
   mergeVertices,
 } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Ground, StructKind } from '../../shared/engine.ts';
-import { ACTOR, BASE, LEVEL, PALETTE } from './look.ts';
+import { BASE, LEVEL, PALETTE } from './look.ts';
 import { buildBreadCrest, buildHangingSign, buildThatchDome } from './bakery.ts';
+import { buildWalker } from './cast.ts';
 import { buildBoulder } from './boulder.ts';
 import { buildBush, buildReeds } from './flora.ts';
 import { buildTree } from './tree.ts';
@@ -134,6 +135,30 @@ function thatchMaterial(): THREE.MeshStandardMaterial {
     });
   }
   return thatchDomeMat;
+}
+
+const WINDOW_DARK = new THREE.Color(0x2a1a10);
+const WINDOW_LIT = new THREE.Color(0xfae08c);
+let windowPaneMat: THREE.MeshStandardMaterial | null = null;
+function windowPaneMaterial(): THREE.MeshStandardMaterial {
+  if (!windowPaneMat) {
+    windowPaneMat = new THREE.MeshStandardMaterial({
+      color: WINDOW_DARK.clone(),
+      roughness: 0.72,
+      metalness: 0,
+      emissive: new THREE.Color(0xffad38),
+      emissiveIntensity: 0,
+    });
+  }
+  return windowPaneMat;
+}
+
+/** Smoothly warms every cottage, home, bakery, and mill window with hearth light (0..1). */
+export function setWindowGlow(level: number): void {
+  if (!windowPaneMat) return;
+  const k = THREE.MathUtils.clamp(level, 0, 1);
+  windowPaneMat.color.copy(WINDOW_DARK).lerp(WINDOW_LIT, k * 0.92);
+  windowPaneMat.emissiveIntensity = k * 1.85;
 }
 
 function geo(
@@ -596,7 +621,7 @@ function window_(x: number, y: number, z: number, rotY = 0, scale = 1): THREE.Ob
   const W = +(0.105 * scale).toFixed(3);
   const H = +(0.14 * scale).toFixed(3);
   const g = group(
-    part(arch(W + 0.004, H, 0.004), 0x2a1a10, 0, 0, 0),
+    part(arch(W + 0.004, H, 0.004), windowPaneMaterial(), 0, 0, 0),
     // Deep reveal: a darker inner jamb just inside the frame.
     part(archFrame(W + 0.002, H + 0.001, W - 0.016, H - 0.01, 0.02), 0x5a3a22, 0, 0, 0),
     part(rbox(0.007, +(H * 0.85).toFixed(3), 0.01, 0.002), PALETTE.wood, 0, H * 0.43, 0.006),
@@ -1348,7 +1373,7 @@ function contact(rx: number, rz: number): THREE.Mesh {
     contactMat = new THREE.MeshBasicMaterial({
       map: new THREE.CanvasTexture(el),
       transparent: true,
-      opacity: 0.7,
+      opacity: 0.34,
       depthWrite: false,
     });
   }
@@ -1463,8 +1488,28 @@ export function buildProp(spec: PropSpec): THREE.Object3D {
   if (mount)
     obj.add(foam(mount.position.x, LEVEL.water + FOAM.lift - obj.position.y, mount.position.z));
   obj.rotation.y += (spec.turn * Math.PI) / 2;
+  const flue = chimneyFlueLocal(spec.kind);
+  if (flue) {
+    flue.applyAxisAngle(new THREE.Vector3(0, 1, 0), (spec.turn * Math.PI) / 2);
+    flue.y += obj.position.y;
+    holder.userData.chimney = flue;
+  }
   holder.add(obj);
   return holder;
+}
+
+/** Local flue mouth position (pre-turn, pre-base) for props with a chimney. */
+function chimneyFlueLocal(kind: PropSpec['kind']): THREE.Vector3 | null {
+  if (kind === 'house' || kind === 'home') {
+    const c = SHAPE.cottage;
+    const s = kind === 'home' ? SHAPE.homeScale : 1;
+    return new THREE.Vector3(-c.w * 0.2 * s, (c.h + c.rise + 0.25) * s, -c.d * 0.24 * s);
+  }
+  if (kind === 'bakery') {
+    const b = SHAPE.bakery;
+    return new THREE.Vector3(-b.w * 0.26, b.h + b.rise + 0.19, -b.d * 0.16);
+  }
+  return null;
 }
 
 function buildObject(spec: PropSpec): THREE.Object3D {
@@ -1633,12 +1678,4 @@ export function buildBoat(): THREE.Group {
   return baked;
 }
 
-export function buildWalker(color: number): THREE.Group {
-  const g = group(
-    part(cyl(0.05, 0.078, 0.17, 14), color, 0, 0.1, 0),
-    part(blob(0.058), color, 0, 0.19, 0),
-    part(blob(0.068), 0xf3c79a, 0, 0.29, 0)
-  );
-  g.scale.setScalar(ACTOR.walkerScale); // readable on a phone next to houses
-  return g;
-}
+export { buildWalker };

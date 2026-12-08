@@ -49,6 +49,33 @@
       <div class="float">
         <div id="toast" class="toast" role="status" aria-live="polite"></div>
         <p id="coach" class="coach" role="status" hidden></p>
+        <section
+          id="celebrate"
+          class="celebrate"
+          role="status"
+          aria-live="polite"
+          hidden
+        >
+          <div class="cel-stars" id="cel-stars" aria-hidden="true"></div>
+          <div class="cel-copy">
+            <strong class="cel-title" id="cel-title"></strong>
+            <span class="cel-sub" id="cel-sub"></span>
+          </div>
+          <button type="button" id="cel-share" class="btn cel-share">
+            Share
+          </button>
+          <button
+            type="button"
+            id="cel-close"
+            class="cel-close"
+            aria-label="Dismiss celebration"
+            title="Dismiss"
+          >
+            <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true" focusable="false">
+              <path d="M4 4l8 8M12 4l-8 8" />
+            </svg>
+          </button>
+        </section>
         <button
           type="button"
           id="speed"

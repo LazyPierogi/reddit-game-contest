@@ -54,23 +54,60 @@ export const PALETTE = {
 } as const;
 
 /**
- * Low morning sun from the upper left of the screen, warm and soft. The sun
- * follows the camera, so the board always reads like the render target.
+ * Low morning sun from the upper left of the screen, warm and sculptural.
+ * Paired with the procedural Studio Softbox IBL (`STUDIO` below), the sun and
+ * environment both follow the camera so the board always reads like a
+ * photographed tabletop miniature from every angle.
  */
 export const LIGHT = {
-  sun: 0xffe6cd,
-  sunIntensity: 2.2,
+  sun: 0xffe0b8,
+  sunIntensity: 2.45,
   /** Sun offset in camera terms: to the left, toward the back, and up. */
-  sunLeft: 6.5,
-  sunBack: 2.5,
-  sunUp: 7.5,
-  sky: 0xfff4e9,
-  ground: 0xefdcd2,
-  hemiIntensity: 2.05,
-  exposure: 1.0,
-  shadowRadius: 14,
-  shadowBlurSamples: 12,
+  sunLeft: 7.4,
+  sunBack: 2.9,
+  sunUp: 6.2,
+  sky: 0xfff5ea,
+  ground: 0xe3a87e,
+  hemiIntensity: 0.62,
+  exposure: 0.96,
+  shadowRadius: 3.6,
+  shadowBlurSamples: 10,
   shadowMapPx: 2048,
+} as const;
+
+/**
+ * Miniature studio pipeline tuning (`src/client/scene/studio.ts`):
+ * warm softbox IBL, dual-scale warm-bounce clay GTAO, full-res micro cavity &
+ * ridge catchlight, subtle morning glow, and whisper-soft macro tilt-shift.
+ */
+export const STUDIO = {
+  /** Strength of the procedural warm softbox environment map (PMREM). */
+  envIntensity: 0.58,
+  /** Resolution scale of the macro AO + bilateral blur pass. */
+  aoScale: 0.625,
+  /** Tight crevice AO radius in cells (roof tiles, wall stones, leaves, seams). */
+  aoRadiusMicro: 0.14,
+  /** Broad contact AO radius in cells (eaves, wall bases, banks, grid grooves). */
+  aoRadiusMacro: 0.52,
+  /** Horizon elevation bias to prevent self-occlusion on flat faces. */
+  aoBias: 0.055,
+  /** Combined warm clay AO intensity. */
+  aoStrength: 1.72,
+  /** Depth-edge preservation sharpness in the bilateral AO denoiser. */
+  aoDepthSharpness: 54.0,
+  /** Full-res depth cavity darkening strength for razor-sharp tile & mortar seams. */
+  cavityStrength: 0.34,
+  /** Subtle warm softbox catchlight on convex clay ridges & rounded edges. */
+  ridgeLift: 0.055,
+  /** Whisper-subtle macro tilt-shift softness (px) at the extreme back/front edges. */
+  dofBlurPx: 1.45,
+  /** Delicate sunlit morning highlight bloom (water glints, thatch crown, berries). */
+  bloomStrength: 0.065,
+  /** Gentle golden-morning warmth lift in midtones/highlights. */
+  warmth: 0.024,
+  /** Photographic clay vibrance & tonal contrast polish. */
+  vibrance: 0.14,
+  contrast: 0.065,
 } as const;
 
 /** Vertical layout of the board, in cell units. */

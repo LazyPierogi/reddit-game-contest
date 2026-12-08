@@ -28,7 +28,7 @@ export function perfHud(d: Diorama, el: HTMLElement): void {
     const sorted = [...frames].sort((a, b) => a - b);
     const avg = frames.reduce((a, b) => a + b, 0) / frames.length;
     const p95 = sorted[Math.floor(sorted.length * 0.95)] ?? 0;
-    const info = d.renderer.info.render;
+    const info = d.renderStats;
     el.textContent =
       `${platform} · dpr ${dpr} · ${Math.round(1000 / avg)} fps · p95 ${p95.toFixed(1)} ms · ` +
       `${info.calls} draws · ${Math.round(info.triangles / 1000)}k tris · first frame ${first} ms`;
