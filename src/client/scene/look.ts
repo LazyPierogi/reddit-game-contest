@@ -3,29 +3,33 @@
 // (GAME_DESIGN.md, Art Direction). Warm, bright, cheerful; never dark or muted.
 
 export const PALETTE = {
-  paper: 0xf8e0cd,
-  meadow: 0xbec466,
-  meadowDeep: 0xaeb858,
+  paper: 0xfbdcc8,
+  /** Backdrop gradient, as in game.css: light upper left, deeper edges. */
+  paperLight: 0xfde2d0,
+  paperDeep: 0xf4cfb9,
+  meadow: 0xc2bd6e,
+  meadowDeep: 0xa8ab5c,
   /** Sunny top of a meadow pillow, and the deeper green toward its seams. */
-  meadowSun: 0xcdcf6c,
-  meadowEdge: 0x93a646,
+  meadowSun: 0xd3c477,
+  meadowEdge: 0x909c50,
   /** Large soft blotches across the meadow: a warmer and a cooler green. */
-  meadowWarm: 0xcbc260,
-  meadowCool: 0xa6bd5c,
+  meadowWarm: 0xcfbb6c,
+  meadowCool: 0x9db96c,
   tuft: 0x9ccc4f,
   tuftDark: 0x5c8c2e,
   earth: 0xc08a55,
   earthDark: 0x8d5f3c,
   bed: 0x9a744c,
-  water: 0x35b0cc,
-  waterShallow: 0x7fd8dc,
+  water: 0x549fa9,
+  waterDeep: 0x408a99,
+  waterShallow: 0x7fb5b7,
   stone: 0xeadfcd,
   stoneDark: 0xc8b8a0,
   crack: 0x7a6656,
-  wood: 0xc5844a,
-  woodDark: 0x8e5a33,
+  wood: 0xd0955d,
+  woodDark: 0x975f39,
   cream: 0xf7e9cf,
-  roof: 0xd8714a,
+  roof: 0xd78165,
   roofAlt: 0xebb24a,
   leaf: 0x77a13c,
   leafDark: 0x5a862f,
@@ -38,8 +42,8 @@ export const PALETTE = {
   highlight: 0xfff8e8,
   flag: 0xf2a33a,
   // Landscape: fixed pieces that change what a cell allows. Never cracked.
-  boulder: 0xb0a39a,
-  boulderLight: 0xcbbfb2,
+  boulder: 0xb3a199,
+  boulderLight: 0xcdbdb1,
   berry: 0xdd4a2f,
   reed: 0xeadbb0,
   reedDark: 0x6f9a36,
@@ -50,17 +54,18 @@ export const PALETTE = {
  * follows the camera, so the board always reads like the render target.
  */
 export const LIGHT = {
-  sun: 0xffe6c2,
-  sunIntensity: 3.0,
+  sun: 0xffe6cd,
+  sunIntensity: 2.2,
   /** Sun offset in camera terms: to the left, toward the back, and up. */
   sunLeft: 6.5,
   sunBack: 2.5,
   sunUp: 7.5,
-  sky: 0xfff6ea,
-  ground: 0xdcb890,
-  hemiIntensity: 1.9,
+  sky: 0xfff4e9,
+  ground: 0xefdcd2,
+  hemiIntensity: 2.05,
   exposure: 1.0,
-  shadowRadius: 4,
+  shadowRadius: 14,
+  shadowBlurSamples: 12,
   shadowMapPx: 2048,
 } as const;
 
@@ -69,7 +74,7 @@ export const LEVEL = {
   land: 0,
   bed: -0.3,
   water: -0.12,
-  slabBottom: -0.85,
+  slabBottom: -1.25,
   /** Top of an old masonry building (granary, gatehouse): its carved opening
    *  must clear a walker (about 0.51 tall at ACTOR.walkerScale). */
   blockTop: 0.74,
@@ -106,15 +111,17 @@ export const ACTOR = {
 } as const;
 
 export const CAMERA = {
-  elevationDeg: 45,
-  baseAzimuthDeg: 45,
-  pad: 16,
+  elevationDeg: 53,
+  baseAzimuthDeg: 47.5,
+  pad: 10,
+  /** Vertical field of view: long, so the board barely distorts. */
+  fovDeg: 22,
 } as const;
 
 /** Pictures: the shared result image and the inline view's still preview. */
 export const CAPTURE = {
   sharePx: 1080, // square side
-  shareFill: 0.94, // board bounds as a share of the square (rounded corners eat some)
+  shareFill: 0.96, // board bounds as a share of the square (rounded corners eat some)
   shareQuality: 0.88,
   stillMaxPx: 720,
   stillQuality: 0.82,

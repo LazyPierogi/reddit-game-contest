@@ -35,17 +35,17 @@ export const propSignature = (s: PropSpec) =>
 /** Shape constants that tune the look, grouped by object. */
 const SHAPE = {
   /** Toy cottage: walls fill about 70% of the cell and stand as high as wide. */
-  cottage: { w: 0.7, h: 0.56, d: 0.6, rise: 0.27, overhang: 0.06 },
-  bakery: { w: 0.76, h: 0.54, d: 0.64, rise: 0.28, overhang: 0.12 },
+  cottage: { w: 0.7, h: 0.62, d: 0.65, rise: 0.27, overhang: 0.04 },
+  bakery: { w: 0.76, h: 0.6, d: 0.64, rise: 0.28, overhang: 0.1 },
   mill: { w: 0.66, h: 0.58, d: 0.58, rise: 0.22, overhang: 0.06 },
-  wheel: { radius: 0.34, width: 0.11, paddles: 10, y: 0.08, z: 0.62 },
-  wall: { thick: 0.23, top: 0.38, courses: 4, opening: 0.34, archTop: 0.64 },
+  wheel: { radius: 0.34, width: 0.2, paddles: 10, y: 0.08, z: 0.62 },
+  wall: { thick: 0.26, top: 0.4, courses: 3, opening: 0.34, archTop: 0.64 },
   /** Soft plaster body: rounded edges, a slight taper, gentle hand-made waves. */
-  body: { radius: 0.07, taper: 0.04, wave: 0.008 },
+  body: { radius: 0.14, taper: 0.05, wave: 0.018 },
   /** Chunky roof: a thick slab under rows of soft, overlapping tiles. */
-  roof: { slab: 0.07, tile: 0.18, tileThick: 0.065, lift: 0.004, kick: 0.1, ridge: 0.06 },
-  thatch: { thick: 0.15, roll: 0.085, ridge: 0.1, wave: 0.014 },
-  door: { w: 0.19, h: 0.31 },
+  roof: { slab: 0.055, tile: 0.18, tileThick: 0.085, gap: 0.007, lift: 0.004, kick: 0.05, ridge: 0.06 },
+  thatch: { thick: 0.18, roll: 0.1, ridge: 0.1, wave: 0.014, bundle: 0.15, droop: 0.06 },
+  door: { w: 0.28, h: 0.39 },
   /** Home: a little bigger than a plain house, so it reads as someone's. */
   homeScale: 1.05,
 } as const;
@@ -348,7 +348,12 @@ function bake(root: THREE.Object3D): THREE.Group {
           tint.copy(mat.color);
           const n = g.getAttribute('position').count;
           const col = new Float32Array(n * 3);
-          for (let i = 0; i < n; i++) col.set([tint.r, tint.g, tint.b], i * 3);
+          // Baked shading in the part's own colours (if any) is kept.
+          const own = g.getAttribute('color');
+          for (let i = 0; i < n; i++) {
+            const k = own ? own.getX(i) : 1;
+            col.set([tint.r * k, tint.g * k, tint.b * k], i * 3);
+          }
           g.setAttribute('color', new THREE.BufferAttribute(col, 3));
           mat = fam;
         }
@@ -416,6 +421,28 @@ function onSlope(
  * rounded ridge. `len` is the ridge length, `half` the reach from ridge to
  * eave, `rise` the height of the slab's underside.
  */
+/** Roof tile: a rounded slab with a shallow crown across its width, a little
+ *  darker at the upper end where the next row overlaps it. */
+const crownedTile = (w: number, th: number, l: number) =>
+  geo(`tile${w},${th},${l}`, () => {
+    const box = new RoundedBoxGeometry(w, th, l, 1, 0.05);
+    box.deleteAttribute('normal');
+    box.deleteAttribute('uv');
+    const g = mergeVertices(box); // shared vertices: smooth crown, no facets
+    const p = g.getAttribute('position') as THREE.BufferAttribute;
+    const col = new Float32Array(p.count * 3);
+    for (let i = 0; i < p.count; i++) {
+      const u = (2 * p.getX(i)) / w;
+      p.setY(i, p.getY(i) + th * 0.35 * (1 - u * u));
+      // z < 0 is up the slope, under the row above.
+      const shade = 1 - 0.18 * Math.max(0, -p.getZ(i) / (l / 2));
+      col.set([shade, shade, shade], i * 3);
+    }
+    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    g.computeVertexNormals();
+    return g;
+  });
+
 function tileRoof(
   len: number,
   half: number,
@@ -431,13 +458,13 @@ function tileRoof(
   const cols = Math.max(4, Math.round(len / R.tile));
   const tw = len / cols;
   const rowLen = slope / rows;
-  const tones = [PALETTE.roof, 0xd0663f, 0xe27c52, 0xc95f3a];
+  const tones = [PALETTE.roof, 0xd27b5f, 0xdc8a6e, 0xcf775b];
   for (const s of [1, -1] as const) {
     const [sy, sz] = onSlope(s, a, ridgeY, slope / 2, R.slab / 2);
     g.add(
       part(
         softBox(+(len + 0.02).toFixed(3), R.slab, +(slope + 0.02).toFixed(3), 0.03, { uv: 'slab' }),
-        0xb85433,
+        0xa84a2e,
         0,
         sy,
         sz,
@@ -447,19 +474,26 @@ function tileRoof(
     for (let r = 0; r < rows; r++) {
       const d = (r + 0.58) * rowLen; // from the ridge, down the slope
       const [y, z] = onSlope(s, a, ridgeY, d, R.slab + R.tileThick / 2 + R.lift);
-      const off = (r % 2) * tw * 0.5;
-      for (let k = -1; k <= cols; k++) {
-        const x = -len / 2 + tw / 2 + k * tw + off;
-        if (x < -len / 2 + tw * 0.3 || x > len / 2 - tw * 0.3) continue;
-        const w = Math.round(tw * (0.95 + jitter(rnd, 0.03)) * 200) / 200;
+      // Running bond: odd rows start with a half tile, and every row stops
+      // flush with the gable ends.
+      const off = (r % 2) * 0.5;
+      const edge = len / 2 - 0.01;
+      for (let k = 0; k <= cols; k++) {
+        const x0 = Math.max(-edge, -len / 2 + (k - off) * tw);
+        const x1 = Math.min(edge, -len / 2 + (k + 1 - off) * tw);
+        const w = +(x1 - x0 - R.gap).toFixed(3);
+        if (w < tw * 0.3) continue;
+        // Hand-pressed: each tile a little plumper or thinner than the next.
+        const th = +(R.tileThick * (0.9 + rnd() * 0.25)).toFixed(3);
         g.add(
           part(
-            rbox(w, R.tileThick, +(rowLen * 1.3).toFixed(3), 0.028),
+            crownedTile(w, th, +(rowLen * (1.26 + rnd() * 0.06)).toFixed(3)),
             tones[Math.floor(rnd() * tones.length)]!,
-            x,
+            (x0 + x1) / 2,
             y,
             z,
-            [s * (a + R.kick) + jitter(rnd, 0.03), jitter(rnd, 0.05), 0]
+            // Hand-laid: each tile tips and rolls a little.
+            [s * (a + R.kick) + jitter(rnd, 0.012), jitter(rnd, 0.01), jitter(rnd, 0.012)]
           )
         );
       }
@@ -472,8 +506,8 @@ function tileRoof(
     const x = -len / 2 + (k + 0.5) * (len / caps);
     g.add(
       part(
-        cyl(R.ridge * 0.92, R.ridge, +(len / caps - 0.006).toFixed(3), 12),
-        0xc85e38,
+        cyl(R.ridge * 0.88, R.ridge, +(len / caps - 0.02).toFixed(3), 12),
+        0xc56a4e,
         x,
         cy,
         0,
@@ -481,7 +515,7 @@ function tileRoof(
       )
     );
   }
-  for (const sx of [-1, 1]) g.add(part(blob(R.ridge * 0.98), 0xc85e38, (sx * len) / 2, cy, 0));
+  for (const sx of [-1, 1]) g.add(part(blob(R.ridge * 0.98), 0xc56a4e, (sx * len) / 2, cy, 0));
   return g;
 }
 
@@ -496,28 +530,55 @@ function thatchRoof(
   const g = new THREE.Group();
   const slope = Math.hypot(half, rise);
   const a = Math.atan2(rise, half);
-  const mat = painted('thatch', 0xffffff, 2.4);
+  const mat = painted('thatch', 0xffffff, 0.8);
   for (const s of [1, -1] as const) {
     const [y, z] = onSlope(s, a, ridgeY, slope / 2 + 0.02, T.thick / 2 - 0.015);
-    g.add(
-      part(
-        softBox(+(len + 0.1).toFixed(3), T.thick, +(slope + 0.06).toFixed(3), T.thick * 0.45, {
-          wave: T.wave,
-          variant: s > 0 ? 1 : 2,
-          uv: 'slab',
-        }),
+    // The cap droops toward the eave and curls lower at the corners.
+    const L = +(len + 0.1).toFixed(3);
+    const D = +(slope + 0.06).toFixed(3);
+    const cap = softBox(L, T.thick, D, T.thick * 0.45, {
+      wave: T.wave,
+      variant: s > 0 ? 1 : 2,
+      uv: 'slab',
+    }).clone();
+    const cp = cap.getAttribute('position') as THREE.BufferAttribute;
+    for (let i = 0; i < cp.count; i++) {
+      const down = Math.max(0, (s * cp.getZ(i)) / (D / 2));
+      const side = Math.abs(cp.getX(i)) / (L / 2);
+      cp.setY(i, cp.getY(i) - T.droop * down * down * (1 + 1.2 * side ** 4));
+    }
+    cap.computeVertexNormals();
+    g.add(part(cap, mat, 0, y, z, [s * a, 0, 0]));
+    // Scalloped eave: overlapping rounded bundles hang over the walls.
+    const [ey0, ez] = onSlope(s, a, ridgeY, slope + 0.035, T.thick * 0.4);
+    const ey = ey0 - T.droop * 0.55;
+    const bundles = Math.max(4, Math.round((len + 0.06) / T.bundle));
+    const bw = (len + 0.06) / bundles;
+    for (let k = 0; k < bundles; k++) {
+      const x = -(len + 0.06) / 2 + (k + 0.5) * bw;
+      const drop = (k % 2) * 0.01 + ((k * 7) % 3) * 0.006;
+      // Long bundles laid along the slope, so they run up into the cap.
+      const up = 0.04; // pulled up the slope, so the bundles merge into the cap
+      const m = part(
+        blob(T.roll),
         mat,
-        0,
-        y,
-        z,
+        x,
+        ey - drop + 0.02 + up * Math.sin(a),
+        ez - s * (0.03 + up * Math.cos(a)),
         [s * a, 0, 0]
-      )
-    );
-    // Rolled eave: the thatch hangs over the walls.
-    const [ey, ez] = onSlope(s, a, ridgeY, slope + 0.035, T.thick * 0.4);
-    g.add(part(capsule(T.roll, len + 0.06), mat, 0, ey, ez, [0, 0, Math.PI / 2]));
+      );
+      m.scale.set((bw * 0.68) / T.roll, 0.85 + ((k * 5) % 3) * 0.04, 2.0 + ((k * 3) % 2) * 0.2);
+      g.add(m);
+    }
   }
-  g.add(part(capsule(T.ridge, len + 0.02), mat, 0, ridgeY + T.thick * 0.85, 0, [0, 0, Math.PI / 2]));
+  // Ridge: a few overlapping straw bundles, not one straight roll.
+  const parts = 3;
+  const seg = (len + 0.02) / parts;
+  for (let k = 0; k < parts; k++) {
+    const x = -(len + 0.02) / 2 + (k + 0.5) * seg;
+    const r = T.ridge * (k === 1 ? 1.08 : 0.96);
+    g.add(part(capsule(r, +(seg * 0.82).toFixed(3)), mat, x, ridgeY + T.thick * 0.7 + (k % 2) * 0.01, 0, [0, 0, Math.PI / 2 + (k - 1) * 0.04]));
+  }
   return g;
 }
 
@@ -529,9 +590,10 @@ function thatchRoof(
  */
 function door(x: number, z: number, w: number = SHAPE.door.w, h: number = SHAPE.door.h): THREE.Object3D[] {
   const out = [
-    part(arch(w + 0.004, h + 0.002, 0.004), 0x3e2a1c, x, 0, z),
-    part(arch(w - 0.012, h - 0.008, 0.012), PALETTE.wood, x, 0.002, z + 0.004),
-    part(archFrame(w + 0.07, h + 0.04, w, h, 0.034), PALETTE.stoneDark, x, 0, z),
+    part(arch(w + 0.004, h + 0.002, 0.004), 0x2e1e14, x, 0, z),
+    part(archFrame(w + 0.002, h + 0.001, w - 0.02, h - 0.012, 0.03), 0x4a3020, x, 0, z),
+    part(arch(w - 0.012, h - 0.008, 0.012), PALETTE.wood, x, 0.002, z + 0.002),
+    part(archFrame(w + 0.05, h + 0.03, w, h, 0.036), 0xe6d2ae, x, 0, z),
     part(rbox(+(w + 0.1).toFixed(3), 0.03, 0.07, 0.012), PALETTE.stoneDark, x, 0.015, z + 0.035),
   ];
   for (const dx of [-w / 4, 0, w / 4])
@@ -541,15 +603,17 @@ function door(x: number, z: number, w: number = SHAPE.door.w, h: number = SHAPE.
 }
 
 /** Small, deep-set arched window with a cross bar and a sill; `y` is its centre. */
-function window_(x: number, y: number, z: number, rotY = 0): THREE.Object3D {
-  const W = 0.085;
-  const H = 0.115;
+function window_(x: number, y: number, z: number, rotY = 0, scale = 1): THREE.Object3D {
+  const W = +(0.105 * scale).toFixed(3);
+  const H = +(0.14 * scale).toFixed(3);
   const g = group(
-    part(arch(W + 0.004, H, 0.004), 0x4a3324, 0, 0, 0),
+    part(arch(W + 0.004, H, 0.004), 0x2a1a10, 0, 0, 0),
+    // Deep reveal: a darker inner jamb just inside the frame.
+    part(archFrame(W + 0.002, H + 0.001, W - 0.016, H - 0.01, 0.02), 0x5a3a22, 0, 0, 0),
     part(rbox(0.007, +(H * 0.85).toFixed(3), 0.01, 0.002), PALETTE.wood, 0, H * 0.43, 0.006),
     part(rbox(+(W * 0.95).toFixed(3), 0.007, 0.01, 0.002), PALETTE.wood, 0, H * 0.5, 0.006),
-    part(archFrame(W + 0.05, H + 0.03, W, H, 0.03), PALETTE.wood, 0, 0, 0),
-    part(rbox(W + 0.07, 0.026, 0.06, 0.01), PALETTE.wood, 0, -0.006, 0.02)
+    part(archFrame(W + 0.03, H + 0.018, W, H, 0.034), 0xead6b4, 0, 0, 0),
+    part(rbox(W + 0.05, 0.022, 0.05, 0.01), 0xe0c9a2, 0, -0.006, 0.02)
   );
   g.position.set(x, y - H / 2, z);
   g.rotation.y = rotY;
@@ -561,6 +625,9 @@ function chimney(x: number, z: number, from: number, top: number): THREE.Object3
   const h = +(top - from).toFixed(3);
   return [
     part(rbox(0.15, h, 0.15, 0.04), painted('plaster', 0xf0e0c4), x, from + h / 2, z),
+    // Two plump cream courses just under the cap: a hand-built stack.
+    part(rbox(0.17, 0.05, 0.17, 0.022), painted('plaster', 0xf3e4c8), x, top - 0.065, z),
+    part(rbox(0.165, 0.045, 0.165, 0.02), painted('plaster', 0xeedcbc), x, top - 0.115, z),
     part(rbox(0.19, 0.065, 0.19, 0.024), 0xc4593a, x, top, z),
     part(rbox(0.09, 0.02, 0.09, 0.008), 0x4a3020, x, top + 0.03, z),
   ];
@@ -578,7 +645,7 @@ function cottage(
   const rnd = random(seed * 31 + 7);
   const { w, h, d, rise, overhang } = dims;
   const B = SHAPE.body;
-  const plaster = painted('plaster', 0xffffff, 1.2);
+  const plaster = painted('plaster', 0xffffff, 0.55);
   const front = d / 2 + 0.004;
   const gableW = +(w * (1 - B.taper) - 0.02).toFixed(3);
   const gableD = +(d * (1 - B.taper) - 0.02).toFixed(3);
@@ -601,8 +668,8 @@ function cottage(
     ...door(w * 0.14, front),
     window_(-w * 0.23, h * 0.58, front),
     window_(0, h + rise * 0.3, gableD / 2 + 0.004),
-    window_(w / 2 + 0.004, h * 0.55, 0, Math.PI / 2),
-    window_(-w / 2 - 0.004, h * 0.55, 0, -Math.PI / 2)
+    window_(w / 2 + 0.004, h * 0.55, 0, Math.PI / 2, 1.3),
+    window_(-w / 2 - 0.004, h * 0.55, 0, -Math.PI / 2, 1.3)
   );
   const ridgeY = h + rise;
   const half = w / 2 + overhang;
@@ -611,7 +678,7 @@ function cottage(
   const top = roof === 'tile' ? tileRoof(len, half, roofRise, ridgeY, rnd) : thatchRoof(len, half, roofRise, ridgeY);
   top.rotation.y = Math.PI / 2;
   g.add(top);
-  g.add(...chimney(-w * 0.2, -d * 0.24, h, ridgeY + 0.16));
+  g.add(...chimney(-w * 0.2, -d * 0.24, h, ridgeY + 0.25));
   return g;
 }
 
@@ -660,18 +727,17 @@ function waterWheel(): THREE.Group {
   const parts: THREE.Object3D[] = [];
   // Built in the yz plane; it turns around x.
   for (const x of [-W / 2, W / 2]) {
-    parts.push(part(torus(R * 0.93, 0.024), PALETTE.wood, x, 0, 0, [0, Math.PI / 2, 0]));
-    parts.push(part(torus(R * 0.45, 0.017), PALETTE.woodDark, x, 0, 0, [0, Math.PI / 2, 0]));
+    parts.push(part(torus(R * 0.92, 0.055), painted('planks', 0xffffff, 1.2), x, 0, 0, [0, Math.PI / 2, 0]));
     for (let k = 0; k < 4; k++) {
       const a = (k / 4) * Math.PI;
-      parts.push(part(rbox(0.024, +(R * 1.9).toFixed(3), 0.032, 0.008), PALETTE.wood, x, 0, 0, [a, 0, 0]));
+      parts.push(part(rbox(0.036, +(R * 1.86).toFixed(3), 0.044, 0.014), PALETTE.wood, x, 0, 0, [a, 0, 0]));
     }
   }
   for (let k = 0; k < paddles; k++) {
     const a = (k / paddles) * Math.PI * 2;
     parts.push(
       part(
-        rbox(W + 0.03, 0.1, 0.024, 0.008),
+        rbox(W + 0.03, 0.12, 0.036, 0.014),
         k % 2 ? PALETTE.wood : 0xb5743f,
         0,
         Math.sin(a) * R,
@@ -680,7 +746,7 @@ function waterWheel(): THREE.Group {
       )
     );
   }
-  parts.push(part(cyl(0.05, 0.05, W + 0.08, 12), PALETTE.woodDark, 0, 0, 0, [0, 0, Math.PI / 2]));
+  parts.push(part(cyl(0.06, 0.06, W + 0.1, 12), PALETTE.woodDark, 0, 0, 0, [0, 0, Math.PI / 2]));
   const wheel = bake(group(...parts));
   wheel.name = 'wheel';
   return wheel;
@@ -764,22 +830,22 @@ function mill(seed: number, big = false): THREE.Group {
 // ---------------------------------------------------------------- walls
 
 /** Warm cream to grey-beige: the target's stones differ clearly one to one. */
-const STONE_TINTS = [0xf3eadb, 0xe2d4bd, 0xd3c4ad, 0xc8bba9, 0xebdfcb, 0xdacbb2];
+const STONE_TINTS = [0xdfceb8, 0xd4c1aa, 0xc8b29d, 0xe4d4bf, 0xd9c7b1, 0xcdb9a4];
 /** Dry-stone block materials: mottled plaster texture, tinted. */
-const stoneMat = (k: number) => painted('plaster', STONE_TINTS[k % STONE_TINTS.length]!, 2.6);
+const stoneMat = (k: number) => painted('plaster', STONE_TINTS[k % STONE_TINTS.length]!, 0.7);
 
 /** Dry-stone look, grouped: sizes are in cells. */
 const STONE = {
   /** Shapes to choose from; each is a chiselled, slightly irregular block. */
   variants: 6,
   /** Bevel of the unit block: small, so faces read flat and edges crisp. */
-  bevel: 0.19,
+  bevel: 0.24,
   /** How far corners and faces wander, as a share of the block size. */
-  wobble: 0.07,
+  wobble: 0.04,
   /** Open joint between stones; the dark core shows through it. */
-  joint: 0.024,
-  width: [0.12, 0.22],
-  mortar: 0x8a7560,
+  joint: 0.009,
+  width: [0.18, 0.28],
+  mortar: 0x9a8670,
 } as const;
 
 /**
@@ -802,16 +868,16 @@ const stoneGeo = (variant: number) =>
       jitter(rnd, STONE.wobble),
       jitter(rnd, STONE.wobble * 0.6),
     ]);
-    const lean = jitter(rnd, 0.05);
+    const lean = jitter(rnd, 0.025);
     const v = new THREE.Vector3();
     for (let i = 0; i < p.count; i++) {
       v.fromBufferAttribute(p, i);
       const k = (v.x > 0 ? 1 : 0) + (v.y > 0 ? 2 : 0) + (v.z > 0 ? 4 : 0);
       const [cx, cy, cz] = corner[k]!;
       const t = v.y + 0.5; // 0 at the bottom, 1 at the top
-      v.x = v.x * (1 - 0.08 * t) + cx! * Math.abs(v.x) * 2 + lean * t;
+      v.x = v.x * (1 - 0.02 * t) + cx! * Math.abs(v.x) * 2 + lean * t;
       v.y += cy! * Math.abs(v.y) * 2;
-      v.z = v.z * (1 - 0.06 * t) + cz! * Math.abs(v.z) * 2;
+      v.z = v.z * (1 - 0.03 * t) + cz! * Math.abs(v.z) * 2;
       p.setXYZ(i, v.x, v.y, v.z);
     }
     const uv = new Float32Array(p.count * 2);
@@ -889,7 +955,7 @@ function course(
 /** Dark mortar core between x0 and x1: what the open joints show. */
 const core = (x0: number, x1: number, y0: number, y1: number, thick: number) =>
   part(
-    rbox(+(x1 - x0).toFixed(3), +(y1 - y0).toFixed(3), +(thick - 0.05).toFixed(3), 0.02),
+    rbox(+(x1 - x0).toFixed(3), +(y1 - y0).toFixed(3), +(thick - 0.08).toFixed(3), 0.02),
     STONE.mortar,
     (x0 + x1) / 2,
     (y0 + y1) / 2,
@@ -931,7 +997,7 @@ function wall(carved: boolean, onWater: boolean, seed: number): THREE.Group {
   }
   const lay = (x0: number, x1: number) =>
     rows.forEach(([y0, h], c) =>
-      course(x0, x1, y0, h, thick, rnd, parts, c % 2 ? 0.07 + rnd() * 0.06 : 0, c === rows.length - 1)
+      course(x0, x1, y0, h, thick, rnd, parts, c % 2 ? 0.07 + rnd() * 0.06 : 0)
     );
   if (!carved) {
     parts.push(core(-0.5, 0.5, ground, top - 0.025, thick));
@@ -996,54 +1062,100 @@ function block(carved: boolean): THREE.Group {
 // ---------------------------------------------------------------- greenery
 
 /** Leafy material: the lush leaf painting, tinted per tone. */
-const leafy = (tint: number) => painted('lush', tint, 2.4);
+/** Small leaf lobe: low detail, since dozens make one crown. */
+const leafLobe = (r: number) =>
+  geo(`leaf${r}`, () => {
+    // Tapered toward +z: the leaf tip.
+    const ico = new THREE.IcosahedronGeometry(r, 1);
+    ico.deleteAttribute('normal');
+    ico.deleteAttribute('uv');
+    const g = mergeVertices(ico); // shared vertices: smooth, not faceted
+    const p = g.getAttribute('position') as THREE.BufferAttribute;
+    for (let i = 0; i < p.count; i++) {
+      const t = 1 - 0.15 * Math.max(0, p.getZ(i) / r);
+      p.setXYZ(i, p.getX(i) * t, p.getY(i) * t, p.getZ(i));
+    }
+    g.computeVertexNormals();
+    return g;
+  });
+
+/** Olive clay greens for leaf lobes, light to dark. */
+const LEAF_TONES = [0x8f9f4c, 0x7d9142, 0x6c8238, 0x879846, 0x5f7732] as const;
+
+/**
+ * A crown of plump clay leaf lobes: a dark core with small rounded lobes
+ * packed over its upper surface, lighter on top. Reads as leaves, not as a
+ * textured ball.
+ */
+function leafCrown(r: number, x: number, y: number, z: number, rnd: () => number, lobes: number): THREE.Object3D[] {
+  const out: THREE.Object3D[] = [part(lumpy(r * 0.8, Math.floor(rnd() * 5), 0.1), 0x51702a, x, y, z)];
+  const golden = Math.PI * (3 - Math.sqrt(5));
+  for (let k = 0; k < lobes; k++) {
+    // Fibonacci points on the sphere, skipping the hidden underside.
+    const t = 1 - (k + 0.5) / lobes * 1.55;
+    const ring = Math.sqrt(Math.max(0, 1 - t * t));
+    const a = k * golden + rnd() * 0.4;
+    const lr = r * (0.23 + rnd() * 0.16);
+    const tone = LEAF_TONES[Math.min(LEAF_TONES.length - 1, Math.floor((1 - (t + 0.55) / 1.55) * 3 + rnd() * 2))]!;
+    const dx = Math.cos(a) * ring;
+    const dz = Math.sin(a) * ring;
+    const m = part(leafLobe(+lr.toFixed(2)), tone, x + dx * r * 0.9, y + t * r * 0.9, z + dz * r * 0.9);
+    // A tapered leaf pointing outward and a little up from the crown.
+    m.scale.set(0.95, 0.8, 1.1 + rnd() * 0.15);
+    m.lookAt(m.position.x + dx, m.position.y + t * 0.6, m.position.z + dz);
+    out.push(m);
+  }
+  return out;
+}
 
 function tree(seed: number, big = false): THREE.Group {
   const s = big ? 1.4 : 1.12;
   const tilt = (seed % 7) * 0.05 - 0.15;
-  const v = seed % 5;
+  const rnd = random(seed * 13 + 5);
   const g = group(
     part(cyl(0.045 * s, 0.075 * s, 0.26 * s, 9), PALETTE.trunk, 0, 0.13 * s, 0),
     part(cyl(0.075 * s, 0.11 * s, 0.05 * s, 9), PALETTE.trunk, 0, 0.025 * s, 0),
-    part(lumpy(0.25 * s, v), leafy(big ? 0xd8e6c0 : 0xf0f8e0), 0, 0.44 * s, 0),
-    part(lumpy(0.17 * s, v + 1), leafy(0xffffff), 0.03 * s, 0.6 * s, -0.02 * s),
-    part(lumpy(0.15 * s, v + 2), leafy(0xd8e6c0), -0.13 * s, 0.4 * s, 0.1 * s),
-    part(lumpy(0.14 * s, v + 3), leafy(0xe6f0d0), 0.14 * s, 0.38 * s, 0.08 * s)
+    ...leafCrown(0.25 * s, 0, 0.44 * s, 0, rnd, 20),
+    ...leafCrown(0.16 * s, 0.03 * s, 0.62 * s, -0.02 * s, rnd, 9),
+    ...leafCrown(0.14 * s, -0.14 * s, 0.4 * s, 0.1 * s, rnd, 7)
   );
-  if (big)
-    g.add(part(lumpy(0.16 * s, v + 4), leafy(0xffffff), -0.06 * s, 0.56 * s, 0.14 * s));
+  if (big) g.add(...leafCrown(0.15 * s, 0.12 * s, 0.5 * s, 0.12 * s, rnd, 8));
   g.rotation.set(tilt * 0.3, seed * 1.3, tilt * 0.2);
   return g;
 }
 
 /** Fruit bush: a low round shrub with red berries. People walk through it. */
 function bush(seed: number): THREE.Group {
-  const v = seed % 5;
-  const lobes: [number, number, number, number, number][] = [
-    [0.17, -0.12, 0.13, 0.06, 0xf0f8e0],
-    [0.19, 0.08, 0.15, -0.07, 0xd8e6c0],
-    [0.15, 0.13, 0.12, 0.16, 0xffffff],
-    [0.14, -0.1, 0.11, -0.17, 0xd8e6c0],
-    [0.14, 0.0, 0.25, 0.02, 0xffffff],
-  ];
-  const g = group(
-    ...lobes.map(([r, x, y, z, c], k) => {
-      const m = part(lumpy(r, v + k, 0.16), leafy(c), x, y, z);
-      m.scale.y = 0.85;
-      return m;
-    })
-  );
   const rnd = random(seed * 7 + 1);
-  for (let k = 0; k < 11; k++) {
+  const crowns: [number, number, number, number][] = [
+    [0.17, -0.12, 0.13, 0.06],
+    [0.19, 0.08, 0.15, -0.07],
+    [0.14, 0.12, 0.12, 0.17],
+    [0.15, -0.02, 0.24, 0.02],
+  ];
+  const parts: THREE.Object3D[] = [];
+  for (const [r, x, y, z] of crowns) parts.push(...leafCrown(r, x, y, z, rnd, 12));
+  // A few low leaves at the foot, so the shrub runs into the ground cover.
+  for (let k = 0; k < 14; k++) {
+    // Clustered into an uneven skirt: three or four bunches around the foot.
+    const a = Math.floor(k / 4) * 1.7 + rnd() * 0.7;
+    const rr = 0.25 + rnd() * 0.09;
+    const m = part(leafLobe(0.05), LEAF_TONES[1 + (k % 3)]!, Math.cos(a) * rr, 0.03, Math.sin(a) * rr);
+    m.scale.set(1, 0.5, 1.4);
+    m.lookAt(m.position.x * 2, 0.02, m.position.z * 2);
+    parts.push(m);
+  }
+  const g = group(...parts);
+  for (let k = 0; k < 9; k++) {
     const a = rnd() * Math.PI * 2;
-    const up = 0.2 + rnd() * 0.9;
-    const rr = 0.2 + rnd() * 0.06;
+    const up = 0.25 + rnd() * 0.8;
+    const rr = 0.2 + rnd() * 0.03;
     g.add(
       part(
-        blob(0.033),
+        blob(0.036),
         PALETTE.berry,
         Math.cos(a) * rr * Math.cos(up * 0.9),
-        0.14 + Math.sin(up) * 0.15,
+        0.15 + Math.sin(up) * 0.15,
         Math.sin(a) * rr * Math.cos(up * 0.9)
       )
     );
@@ -1055,8 +1167,8 @@ function bush(seed: number): THREE.Group {
 /** Boulder: big, rounded, uncracked ("the pickaxe does nothing here"). */
 function boulder(seed: number): THREE.Group {
   const v = seed % 5;
-  const rock = (tint: number) => painted('plaster', tint, 3);
-  const main = part(lumpy(0.38, v, 0.1), rock(PALETTE.boulder), -0.04, 0.22, -0.03);
+  const rock = (tint: number) => painted('plaster', tint, 0.45);
+  const main = part(lumpy(0.38, v, 0.14), rock(PALETTE.boulder), -0.04, 0.18, -0.03);
   main.scale.set(1.08, 0.8, 0.95);
   const side = part(lumpy(0.17, v + 2, 0.12), rock(PALETTE.boulderLight), 0.29, 0.1, 0.26);
   side.scale.y = 0.8;
@@ -1106,17 +1218,21 @@ function reeds(seed: number, onWater: boolean): THREE.Group {
     [0.2, -0.2],
   ];
   for (const [cx, cz] of clumps) {
-    for (let k = 0; k < 7; k++) {
+    // Shaded root where the blades fan out.
+    const root = part(blob(0.07), 0x4d6e26, cx, 0.01, cz);
+    root.scale.y = 0.5;
+    g.add(root);
+    for (let k = 0; k < 5; k++) {
       const h = +(0.24 + rnd() * 0.22).toFixed(2);
       const blade = part(
-        geo(`blade${h}`, () => new THREE.ConeGeometry(0.04, h, 5)),
+        geo(`blade${h}`, () => new THREE.ConeGeometry(0.085, h, 5).translate(0, h / 2, 0)),
         k % 2 ? PALETTE.reedDark : PALETTE.leaf,
-        cx + jitter(rnd, 0.05),
-        h / 2,
-        cz + jitter(rnd, 0.05),
-        [jitter(rnd, 0.35), rnd() * Math.PI, jitter(rnd, 0.35)]
+        cx + jitter(rnd, 0.04),
+        0,
+        cz + jitter(rnd, 0.04),
+        [jitter(rnd, 0.5), rnd() * Math.PI, jitter(rnd, 0.5)]
       );
-      blade.scale.z = 0.4;
+      blade.scale.z = 0.3;
       g.add(blade);
     }
   }
@@ -1147,24 +1263,24 @@ function reeds(seed: number, onWater: boolean): THREE.Group {
 
 function bridge(): THREE.Group {
   const parts: THREE.Object3D[] = [];
-  const n = 8;
+  const n = 7;
   for (let k = 0; k < n; k++) {
     const x = -0.44 + (k + 0.5) * (0.88 / n);
     parts.push(
-      part(rbox(0.1, 0.05, 0.46, 0.015), k % 2 ? PALETTE.wood : 0xb87a45, x, 0.13, 0, [0, 0, (k % 3 - 1) * 0.02])
+      part(rbox(0.12, 0.115, +(0.56 + (k % 3) * 0.02).toFixed(3), 0.045), painted('planks', k % 2 ? 0xffffff : 0xe8d6c4, 0.5), x, 0.13, 0, [0, 0, (k % 3 - 1) * 0.02])
     );
   }
   // Stringers under the deck.
-  for (const z of [-0.16, 0.16])
+  for (const z of [-0.2, 0.2])
     parts.push(part(rbox(1.05, 0.05, 0.05, 0.015), PALETTE.woodDark, 0, 0.085, z));
   // Ramps down to the banks.
   for (const sx of [-1, 1])
-    parts.push(part(rbox(0.22, 0.05, 0.42, 0.02), PALETTE.wood, sx * 0.55, 0.075, 0, [0, 0, -sx * 0.4]));
+    parts.push(part(rbox(0.22, 0.05, 0.52, 0.02), PALETTE.wood, sx * 0.55, 0.075, 0, [0, 0, -sx * 0.4]));
   // Thick log posts at the corners.
   for (const x of [-0.42, 0.42])
-    for (const z of [-0.25, 0.25]) {
-      parts.push(part(cyl(0.042, 0.046, 0.42, 10), PALETTE.wood, x, 0.06, z));
-      parts.push(part(cyl(0.03, 0.042, 0.02, 10), 0xd9a874, x, 0.28, z));
+    for (const z of [-0.3, 0.3]) {
+      parts.push(part(cyl(0.07, 0.072, 0.42, 12), PALETTE.wood, x, 0.06, z));
+      parts.push(part(blob(0.07), 0xdcab7a, x, 0.27, z));
     }
   return group(...parts);
 }
@@ -1172,13 +1288,26 @@ function bridge(): THREE.Group {
 function jetty(): THREE.Group {
   const parts: THREE.Object3D[] = [
     // Pier out over the water.
-    part(rbox(0.42, 0.05, 0.46, 0.02), PALETTE.wood, 0, 0.06, 0.62),
+    // Joists under the boards.
+    part(rbox(0.04, 0.04, 0.46, 0.012), PALETTE.woodDark, -0.15, 0.03, 0.62),
+    part(rbox(0.04, 0.04, 0.46, 0.012), PALETTE.woodDark, 0.15, 0.03, 0.62),
   ];
-  for (const x of [-0.12, 0, 0.12])
-    parts.push(part(rbox(0.004, 0.052, 0.44, 0.002), PALETTE.woodDark, x + 0.06, 0.061, 0.62));
+  // Separate bevelled boards with open joints and rounded ends.
+  for (let k = 0; k < 4; k++)
+    parts.push(
+      part(
+        rbox(0.098, 0.07 + (k % 2) * 0.012, 0.47 - (k % 3) * 0.015, 0.03),
+        painted('planks', k % 2 ? 0xffffff : 0xe8d6c4, 1.2),
+        -0.159 + k * 0.106,
+        0.07,
+        0.62
+      )
+    );
   for (const x of [-0.18, 0.18]) {
-    parts.push(part(cyl(0.035, 0.035, 0.36, 9), PALETTE.woodDark, x, -0.06, 0.82));
-    parts.push(part(cyl(0.035, 0.035, 0.24, 9), PALETTE.woodDark, x, 0.1, 0.42));
+    parts.push(part(cyl(0.07, 0.07, 0.4, 12), PALETTE.wood, x, -0.04, 0.82));
+    parts.push(part(blob(0.07), 0xdcab7a, x, 0.16, 0.82));
+    parts.push(part(cyl(0.07, 0.07, 0.26, 12), PALETTE.wood, x, 0.11, 0.42));
+    parts.push(part(blob(0.07), 0xdcab7a, x, 0.24, 0.42));
   }
   // Lamp post.
   parts.push(part(cyl(0.018, 0.022, 0.5, 6), PALETTE.woodDark, 0.3, 0.27, 0.2));
@@ -1239,6 +1368,8 @@ export function baseKind(spec: PropSpec): BaseKind | null {
 }
 
 const baseMaterials = new Map<BaseKind, THREE.MeshStandardMaterial>();
+/** Relief per base: soft, so the painted stones read as shape, not grit. */
+const BASE_BUMP: Partial<Record<BaseKind, number>> = { cobbles: 0.8, gravel: 0.7, earth: 0.5, footing: 0.7, lush: 0.7, litter: 0.6, planks: 0.5 };
 
 function baseMaterial(kind: BaseKind): THREE.MeshStandardMaterial {
   let m = baseMaterials.get(kind);
@@ -1247,13 +1378,82 @@ function baseMaterial(kind: BaseKind): THREE.MeshStandardMaterial {
     m = new THREE.MeshStandardMaterial({
       map: s.map,
       bumpMap: s.bump,
-      bumpScale: BASE.bump,
+      bumpScale: BASE_BUMP[kind] ?? BASE.bump,
       roughness: 0.92,
       metalness: 0,
     });
     baseMaterials.set(kind, m);
   }
   return m;
+}
+
+/** Honey cobbles that stand proud in the open strip around a cottage. */
+const COBBLE_BAND = { rings: [0.44, 0.38], spacing: 0.08, r: 0.039, tints: [0xe9c58f, 0xddb47c, 0xf1d4a3, 0xd3a56d, 0xe5bd86] };
+
+const pebbleGeo = () =>
+  geo('pebble', () => {
+    const ico = new THREE.IcosahedronGeometry(1, 1);
+    ico.deleteAttribute('normal');
+    ico.deleteAttribute('uv');
+    const g = mergeVertices(ico);
+    g.computeVertexNormals();
+    return g;
+  });
+
+/**
+ * A ring of real domed cobbles just inside the cell edge, outside the walls,
+ * so the yard has a pebbly silhouette at board scale. One baked mesh per tint.
+ */
+function cobbleBand(seed: number): THREE.Object3D {
+  const B = COBBLE_BAND;
+  const rnd = random(seed * 53 + 9);
+  const parts: THREE.Object3D[] = [];
+  B.rings.forEach((ring, row) => {
+  const per = Math.round((ring * 2) / B.spacing);
+  for (let side = 0; side < 4; side++)
+    for (let k = 0; k < per; k++) {
+      // Staggered rows, like laid cobbles.
+      const t = -ring + (k + 0.5 + row * 0.5) * ((ring * 2) / per);
+      if (t > ring) continue;
+      const along = t + jitter(rnd, 0.01);
+      const across = ring + jitter(rnd, 0.012);
+      const [x, z] = [
+        [along, across],
+        [across, -along],
+        [-along, -across],
+        [-across, along],
+      ][side]!;
+      const r = B.r * (0.85 + rnd() * 0.3);
+      const m = part(pebbleGeo(), B.tints[Math.floor(rnd() * B.tints.length)]!, x!, BASE.top + r * 0.25, z!);
+      m.scale.set(r * (1 + rnd() * 0.25), r * 0.55, r * (1 + rnd() * 0.25));
+      m.rotation.y = rnd() * Math.PI;
+      m.castShadow = false;
+      parts.push(m);
+    }
+  });
+  return bake(group(...parts));
+}
+
+/** Larger domed pebbles over the gravel around a boulder. */
+const GRAVEL_PEBBLES = { count: 26, clear: 0.33, r: [0.03, 0.05] as const, tints: [0xe6dccb, 0xd8ccb8, 0xcbbfac, 0xefe6d6] };
+
+function gravelPebbles(seed: number): THREE.Object3D {
+  const G = GRAVEL_PEBBLES;
+  const rnd = random(seed * 61 + 3);
+  const parts: THREE.Object3D[] = [];
+  for (let tries = 0; parts.length < G.count && tries < 200; tries++) {
+    const x = (rnd() - 0.5) * 0.9;
+    const z = (rnd() - 0.5) * 0.9;
+    if (Math.hypot(x, z) < G.clear) continue;
+    const [r0, r1] = G.r;
+    const r = r0 + rnd() * (r1 - r0);
+    const m = part(pebbleGeo(), G.tints[Math.floor(rnd() * G.tints.length)]!, x, BASE.top + r * 0.2, z);
+    m.scale.set(r * (1 + rnd() * 0.3), r * 0.5, r * (1 + rnd() * 0.3));
+    m.rotation.y = rnd() * Math.PI;
+    m.castShadow = false;
+    parts.push(m);
+  }
+  return bake(group(...parts));
 }
 
 /** A full-cell slab with a painted surface. Quarter turns vary the pattern. */
@@ -1280,14 +1480,14 @@ function contact(rx: number, rz: number): THREE.Mesh {
     const ctx = el.getContext('2d')!;
     const g = ctx.createRadialGradient(32, 32, 4, 32, 32, 32);
     g.addColorStop(0, 'rgba(70,45,25,1)');
-    g.addColorStop(0.55, 'rgba(70,45,25,0.55)');
+    g.addColorStop(0.78, 'rgba(70,45,25,0.85)');
     g.addColorStop(1, 'rgba(70,45,25,0)');
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, 64, 64);
     contactMat = new THREE.MeshBasicMaterial({
       map: new THREE.CanvasTexture(el),
       transparent: true,
-      opacity: 0.42,
+      opacity: 0.7,
       depthWrite: false,
     });
   }
@@ -1305,16 +1505,16 @@ function contact(rx: number, rz: number): THREE.Mesh {
 
 /** Footprint of the contact shadow per object, in cells (half sizes). */
 const CONTACT: Partial<Record<PropSpec['kind'], [number, number]>> = {
-  house: [0.44, 0.4],
-  home: [0.48, 0.44],
-  bakery: [0.5, 0.46],
-  mill: [0.4, 0.38],
-  millA: [0.44, 0.42],
-  tree: [0.3, 0.3],
-  oak: [0.4, 0.4],
-  bush: [0.4, 0.4],
-  boulder: [0.46, 0.42],
-  wall: [0.52, 0.22],
+  house: [0.41, 0.37],
+  home: [0.44, 0.4],
+  bakery: [0.46, 0.42],
+  mill: [0.37, 0.35],
+  millA: [0.4, 0.38],
+  tree: [0.26, 0.26],
+  oak: [0.35, 0.35],
+  bush: [0.36, 0.36],
+  boulder: [0.42, 0.38],
+  wall: [0.5, 0.2],
 };
 
 /** White water where the mill wheel dips into the river. Sizes in cells. */
@@ -1392,6 +1592,8 @@ export function buildProp(spec: PropSpec): THREE.Object3D {
   const holder = new THREE.Group();
   const base = baseKind(spec);
   if (base) holder.add(cellBase(base, spec.seed));
+  if (base === 'cobbles') holder.add(cobbleBand(spec.seed));
+  if (base === 'gravel') holder.add(gravelPebbles(spec.seed));
   const obj = bake(group(buildObject(spec)));
   const c = CONTACT[spec.kind];
   if (c && !spec.onWater) obj.add(contact(c[0], c[1]));
@@ -1454,7 +1656,7 @@ const ROWBOAT = {
   sheer: 0.04,
   /** Where the stern section starts on the sine profile: blunt transom, not a point. */
   transom: 0.19,
-  rim: 0.013,
+  rim: 0.029,
   sections: 18,
   around: 12,
 } as const;

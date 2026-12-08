@@ -17,7 +17,8 @@ import {
   tickFoam,
   type PropSpec,
 } from './props.ts';
-import { Terrain } from './terrain.ts';
+import { roundCorner, Terrain } from './terrain.ts';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
 export type Insets = { top: number; bottom: number };
 
@@ -44,7 +45,8 @@ const easeOutBack = (t: number) => 1 + 2.4 * (t - 1) ** 3 + 1.4 * (t - 1) ** 2;
 export class Diorama {
   readonly renderer: THREE.WebGLRenderer;
   readonly scene = new THREE.Scene();
-  readonly camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 100);
+  /** Long lens: near cells read a touch larger, like a photographed miniature. */
+  readonly camera = new THREE.PerspectiveCamera(CAMERA.fovDeg, 1, 1, 400);
   readonly actors = new THREE.Group();
   private readonly opts: DioramaOptions;
   private readonly sun = new THREE.DirectionalLight(LIGHT.sun, LIGHT.sunIntensity);
@@ -88,7 +90,8 @@ export class Diorama {
     this.renderer.toneMapping = THREE.NeutralToneMapping;
     this.renderer.toneMappingExposure = LIGHT.exposure;
     this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFShadowMap; // PCFSoft was removed in three r18x
+    // Variance shadows: smooth soft penumbras with no PCF stipple.
+    this.renderer.shadowMap.type = THREE.VSMShadowMap;
 
     const hemi = new THREE.HemisphereLight(
       LIGHT.sky,
@@ -98,6 +101,7 @@ export class Diorama {
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(LIGHT.shadowMapPx, LIGHT.shadowMapPx);
     this.sun.shadow.radius = LIGHT.shadowRadius;
+    this.sun.shadow.blurSamples = LIGHT.shadowBlurSamples;
     this.sun.shadow.bias = -0.0006;
     this.sun.shadow.normalBias = 0.02;
     this.scene.add(hemi, this.sun, this.sun.target, this.world);
@@ -187,6 +191,7 @@ export class Diorama {
       obj.userData.cell = i;
       obj.position.copy(this.cellPosition(i));
       this.propsGroup.add(obj);
+      this.trimToSlab(obj, i);
       this.props.set(i, { sig, obj });
       if (i === placed) this.squish(obj);
     });
@@ -217,6 +222,7 @@ export class Diorama {
       obj.userData.cell = i;
       obj.position.copy(this.cellPosition(i));
       this.propsGroup.add(obj);
+      this.trimToSlab(obj, i);
       this.groundProps.set(i, { sig, obj });
     });
 
@@ -346,6 +352,37 @@ export class Diorama {
     return r >= 0 && r < n && c >= 0 && c < n ? r * n + c : null;
   }
 
+  /**
+   * A base on an outer corner cell follows the slab's rounded corner, so no
+   * square tip sticks out past the board edge.
+   */
+  private trimToSlab(obj: THREE.Object3D, i: number): void {
+    const n = this.board?.size ?? 1;
+    const x = i % n;
+    const z = Math.floor(i / n);
+    if ((x !== 0 && x !== n - 1) || (z !== 0 && z !== n - 1)) return;
+    this.propsGroup.updateMatrixWorld(true);
+    const toBoard = this.propsGroup.matrixWorld.clone().invert();
+    obj.traverse((o) => {
+      if (o.name !== 'base' || !(o instanceof THREE.Mesh)) return;
+      const m = toBoard.clone().multiply(o.matrixWorld);
+      const back = m.clone().invert();
+      // Finer segments than the shared base box, so the curve reads round.
+      const g = new RoundedBoxGeometry(BASE.size, BASE.top - BASE.bottom, BASE.size, 8, BASE.bevel);
+      const p = g.getAttribute('position') as THREE.BufferAttribute;
+      const v = new THREE.Vector3();
+      for (let k = 0; k < p.count; k++) {
+        v.fromBufferAttribute(p, k).applyMatrix4(m);
+        const [rx, rz] = roundCorner(v.x, v.z, n / 2);
+        if (rx === v.x && rz === v.z) continue;
+        v.set(rx, v.y, rz).applyMatrix4(back);
+        p.setXYZ(k, v.x, v.y, v.z);
+      }
+      g.computeVertexNormals();
+      o.geometry = g;
+    });
+  }
+
   cellPosition(i: number, y = 0): THREE.Vector3 {
     const n = this.board?.size ?? 1;
     return new THREE.Vector3(
@@ -443,7 +480,12 @@ export class Diorama {
     const w = r.w * scale;
     const h = r.h * scale;
     out.width = out.height = side;
-    ctx.fillStyle = '#' + PALETTE.paper.toString(16).padStart(6, '0');
+    const hex = (c: number) => '#' + c.toString(16).padStart(6, '0');
+    const bg = ctx.createRadialGradient(side * 0.34, side * 0.26, 0, side * 0.34, side * 0.26, side * 1.25);
+    bg.addColorStop(0, hex(PALETTE.paperLight));
+    bg.addColorStop(0.42, hex(PALETTE.paper));
+    bg.addColorStop(1, hex(PALETTE.paperDeep));
+    ctx.fillStyle = bg;
     ctx.fillRect(0, 0, side, side);
     ctx.drawImage(
       src,
@@ -605,16 +647,8 @@ export class Diorama {
       LIGHT.sunUp,
       Math.sin(a) * LIGHT.sunLeft - Math.cos(a) * LIGHT.sunBack
     );
+    this.terrain?.aimShadow(this.sun.position);
 
-    const view = this.camera.matrixWorldInverse;
-    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity; // prettier-ignore
-    for (const corner of this.boardCorners()) {
-      const v = corner.applyMatrix4(view);
-      minX = Math.min(minX, v.x);
-      maxX = Math.max(maxX, v.x);
-      minY = Math.min(minY, v.y);
-      maxY = Math.max(maxY, v.y);
-    }
     const canvas = this.opts.canvas;
     const W = canvas.clientWidth || window.innerWidth;
     const H = canvas.clientHeight || window.innerHeight;
@@ -622,14 +656,34 @@ export class Diorama {
     const pad = CAMERA.pad;
     const availW = Math.max(40, W - pad * 2);
     const availH = Math.max(40, H - insets.top - insets.bottom - pad * 2);
-    const unit = Math.max((maxX - minX) / availW, (maxY - minY) / availH);
-    const shiftPx = insets.top + pad + availH / 2 - H / 2;
-    const cx = (minX + maxX) / 2;
-    const cy = (minY + maxY) / 2 + shiftPx * unit;
-    this.camera.left = cx - (W * unit) / 2;
-    this.camera.right = cx + (W * unit) / 2;
-    this.camera.top = cy + (H * unit) / 2;
-    this.camera.bottom = cy - (H * unit) / 2;
+    const cam = this.camera;
+    cam.aspect = W / H;
+    cam.clearViewOffset();
+    // Pull the camera back along its view line until the board's bounds fit
+    // the free area; with a long lens the bounds scale almost exactly with
+    // distance, so a few passes converge.
+    let dist = 30;
+    let box = { x0: 0, x1: 0, y0: 0, y1: 0 };
+    for (let pass = 0; pass < 4; pass++) {
+      cam.position.copy(dir).setLength(dist);
+      cam.lookAt(0, 0, 0);
+      cam.updateMatrixWorld();
+      cam.updateProjectionMatrix();
+      box = { x0: Infinity, x1: -Infinity, y0: Infinity, y1: -Infinity };
+      for (const corner of this.boardCorners()) {
+        const p = corner.project(cam);
+        const px = ((p.x + 1) / 2) * W;
+        const py = ((1 - p.y) / 2) * H;
+        box.x0 = Math.min(box.x0, px);
+        box.x1 = Math.max(box.x1, px);
+        box.y0 = Math.min(box.y0, py);
+        box.y1 = Math.max(box.y1, py);
+      }
+      dist *= Math.max((box.x1 - box.x0) / availW, (box.y1 - box.y0) / availH);
+    }
+    // Slide the frame so the board's centre sits in the middle of the free area.
+    const targetY = insets.top + pad + availH / 2;
+    cam.setViewOffset(W, H, (box.x0 + box.x1) / 2 - W / 2, (box.y0 + box.y1) / 2 - targetY, W, H);
     this.camera.updateProjectionMatrix();
   }
 }

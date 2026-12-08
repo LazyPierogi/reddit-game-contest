@@ -10,13 +10,17 @@ import { surface } from './surfaces.ts';
 const GROUND_SUBDIV = 20; // vertices per cell edge
 const WATER_SUBDIV = 8;
 const FILTER = 0.34; // half-width of the box filter, in cells
-const CORNER = 0.42; // rounded island corners, in cells
+const CORNER = 0.25; // rounded island corners, in cells
 /** Slab side profile: [depth below the rim as a share of the slab, inset]. */
 const SKIRT_PROFILE: readonly [number, number][] = [
   [0, 0],
-  [0.12, 0.004],
-  [0.88, 0.012],
-  [0.96, 0.03],
+  [0.02, -0.032],
+  [0.06, -0.052],
+  [0.14, -0.046],
+  [0.24, -0.01],
+  [0.5, -0.016],
+  [0.82, 0.008],
+  [0.95, 0.03],
   [1, 0.07],
 ];
 /**
@@ -24,19 +28,26 @@ const SKIRT_PROFILE: readonly [number, number][] = [
  * (kept under BASE.top, so no grass pokes through a base) and a pressed seam
  * between cells. Light and shadow catch every cell edge.
  */
-const SEAM = { depth: 0.065, width: 0.09, shade: 0.3, pillow: 0.026, shoulder: 0.24 };
+const SEAM = { depth: 0.032, width: 0.04, shade: 0.08, pillow: 0.026, crown: 0.008, shoulder: 0.16, warp: 0.05 };
 /** Colour inside a meadow cell: sunny top, deeper edges, large soft blotches. */
-const MEADOW = { sun: 0.55, edge: 0.6, blotch: 0.45, blotchScale: 0.55, grain: 0.25 };
+const MEADOW = { sun: 0.4, edge: 0.12, blotch: 0.6, blotchScale: 0.55, grain: 0.35 };
 /** Sparse grass tufts on free meadow cells: share of cells, size range. */
 const TUFT = { share: 0.32, size: [1.2, 1.6], blades: 6 } as const;
 /** Cells per repeat of the meadow detail texture. */
 const DETAIL_CELLS = 2;
 /** Ripple glints on the water: cells per texture repeat, brightness, drift. */
 const WATER_GLINT_CELLS = 0.8;
-const WATER_GLINT_STRENGTH = 0.35;
+const WATER_GLINT_STRENGTH = 0.16;
 const WATER_GLINT_DRIFT = 0.035;
+/** How far the visible water edge wanders off the channel line. */
+const WATER_EDGE_WARP = 0.12;
+/** Ripple normal map: cells per repeat, steepness, drift per second. */
+const WATER_RIPPLE = { cells: 1.6, slope: 0.18, drift: 0.02 };
+/** Soft warm shadow on the backdrop, pushed away from the sun: size and
+ *  offset in board widths, peak opacity. */
+const FLOOR_SHADOW = { size: 1.8, offset: 0.4, alpha: 0.52, contactSpan: 1.25, contactAlpha: 0.75 };
 /** Board perimeter length per repeat of the side texture. */
-const SIDE_REPEAT = 3;
+const SIDE_REPEAT = 1.3;
 
 type Grid = {
   geo: THREE.BufferGeometry;
@@ -75,9 +86,9 @@ function tuftGeometry(): THREE.BufferGeometry {
   const blades: THREE.BufferGeometry[] = [];
   for (let k = 0; k < TUFT.blades; k++) {
     const h = 0.08 + hash(k, 3) * 0.05;
-    const b = new THREE.ConeGeometry(0.03, h, 4, 2);
+    const b = new THREE.ConeGeometry(0.055, h, 5, 2);
     b.translate(0, h / 2, 0);
-    b.scale(1, 1, 0.4);
+    b.scale(1, 1, 0.5);
     b.rotateX(0.35 + hash(k, 7) * 0.35);
     b.rotateY((k / TUFT.blades) * Math.PI * 2 + hash(k, 11) * 0.6);
     blades.push(b.toNonIndexed());
@@ -95,6 +106,44 @@ function tuftGeometry(): THREE.BufferGeometry {
   g.setAttribute('color', new THREE.BufferAttribute(col, 3));
   g.computeVertexNormals();
   return g;
+}
+
+/**
+ * Tileable ripple normals for the water: a few integer-frequency waves, so the
+ * texture wraps with no seam. Gives glossy, broken highlights from the sun.
+ */
+function rippleNormals(): THREE.Texture {
+  const N = 128;
+  // Mostly long crests across x: elongated highlights along the flow.
+  const waves: [number, number, number, number][] = [
+    [1, 2, 0.0, 1],
+    [-1, 3, 1.7, 0.8],
+    [2, 5, 0.6, 0.45],
+    [0, 7, 2.9, 0.3],
+    [-3, 9, 4.1, 0.2],
+  ];
+  const height = (u: number, v: number) =>
+    waves.reduce((h, [fx, fz, ph, amp]) => h + amp * Math.sin((fx * u + fz * v) * Math.PI * 2 + ph), 0);
+  const data = new Uint8Array(N * N * 4);
+  const e = 1 / N;
+  for (let j = 0; j < N; j++)
+    for (let i = 0; i < N; i++) {
+      const u = i / N;
+      const v = j / N;
+      const dx = (height(u + e, v) - height(u - e, v)) * WATER_RIPPLE.slope;
+      const dz = (height(u, v + e) - height(u, v - e)) * WATER_RIPPLE.slope;
+      const len = Math.hypot(dx, dz, 1);
+      const o = (j * N + i) * 4;
+      data[o] = Math.round(((-dx / len) * 0.5 + 0.5) * 255);
+      data[o + 1] = Math.round(((-dz / len) * 0.5 + 0.5) * 255);
+      data[o + 2] = Math.round(((1 / len) * 0.5 + 0.5) * 255);
+      data[o + 3] = 255;
+    }
+  const tex = new THREE.DataTexture(data, N, N);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(1 / WATER_RIPPLE.cells, 1 / WATER_RIPPLE.cells);
+  tex.needsUpdate = true;
+  return tex;
 }
 
 /** Box-filtered occupancy of a per-cell field at a world point. Edges clamp. */
@@ -126,7 +175,7 @@ function filtered(
   return sum / (4 * FILTER * FILTER);
 }
 
-function roundCorner(x: number, z: number, half: number): [number, number] {
+export function roundCorner(x: number, z: number, half: number): [number, number] {
   const inner = half - CORNER;
   const qx = Math.min(inner, Math.max(-inner, x));
   const qz = Math.min(inner, Math.max(-inner, z));
@@ -137,7 +186,16 @@ function roundCorner(x: number, z: number, half: number): [number, number] {
   return [qx + (dx / d) * CORNER, qz + (dz / d) * CORNER];
 }
 
-function makeGrid(n: number, subdiv: number, alpha: boolean): Grid {
+/** Pull grid samples toward the cell borders so the seam groove and the
+ *  rounded shoulder get several vertices. Cell lines stay where they are. */
+const EDGE_DENSITY = 0.6;
+function cellWarp(t: number): number {
+  const i = Math.floor(t);
+  const f = t - i;
+  return i + f - (EDGE_DENSITY * Math.sin(f * Math.PI * 2)) / (Math.PI * 2);
+}
+
+function makeGrid(n: number, subdiv: number, alpha: boolean, edgeDense = false): Grid {
   const side = n * subdiv + 1;
   const count = side * side;
   const positions = new Float32Array(count * 3);
@@ -148,11 +206,9 @@ function makeGrid(n: number, subdiv: number, alpha: boolean): Grid {
   for (let iz = 0; iz < side; iz++) {
     for (let ix = 0; ix < side; ix++) {
       const i = iz * side + ix;
-      const [x, z] = roundCorner(
-        -half + ix / subdiv,
-        -half + iz / subdiv,
-        half
-      );
+      const gx = edgeDense ? cellWarp(ix / subdiv) : ix / subdiv;
+      const gz = edgeDense ? cellWarp(iz / subdiv) : iz / subdiv;
+      const [x, z] = roundCorner(-half + gx, -half + gz, half);
       xs[i] = x;
       zs[i] = z;
       positions[i * 3] = x;
@@ -203,14 +259,20 @@ export class Terrain {
   private readonly flow: Float32Array;
   private time = 0;
   private readonly glints: THREE.Texture;
+  private readonly ripples: THREE.Texture;
   private readonly tufts: THREE.InstancedMesh;
+  private readonly shadow: THREE.Mesh;
 
   constructor(n: number) {
     this.n = n;
     this.channel = new Float32Array(n * n);
     this.flow = new Float32Array(n * n);
-    this.ground = makeGrid(n, GROUND_SUBDIV, false);
+    this.ground = makeGrid(n, GROUND_SUBDIV, false, true);
     this.water = makeGrid(n, WATER_SUBDIV, true);
+    // Water maps are sized per cell: one UV unit per cell, not the meadow's
+    // DETAIL_CELLS, so glint and ripple repeats keep their intended length.
+    const wuv = this.water.geo.getAttribute('uv') as THREE.BufferAttribute;
+    for (let i = 0; i < wuv.count; i++) wuv.setXY(i, this.water.xs[i]!, this.water.zs[i]!);
     this.rim = perimeter(this.ground.side);
 
     const meadow = surface('meadow');
@@ -218,7 +280,7 @@ export class Terrain {
       vertexColors: true,
       map: meadow.map,
       bumpMap: meadow.bump,
-      bumpScale: 1.2,
+      bumpScale: 0.9,
       roughness: 0.95,
       metalness: 0,
     });
@@ -228,9 +290,19 @@ export class Terrain {
     this.glints = surface('ripples').map.clone();
     this.glints.repeat.set(1 / WATER_GLINT_CELLS, 1 / WATER_GLINT_CELLS);
     this.glints.needsUpdate = true;
-    const waterMat = new THREE.MeshStandardMaterial({
+    this.ripples = rippleNormals();
+    const up = new Float32Array(this.water.xs.length * 3);
+    for (let i = 0; i < this.water.xs.length; i++) up[i * 3 + 1] = 1;
+    this.water.geo.setAttribute('normal', new THREE.BufferAttribute(up, 3));
+    // Clear coat: a second, sharper sheen over the ripples, like wet glaze.
+    const waterMat = new THREE.MeshPhysicalMaterial({
+      clearcoat: 0.8,
+      clearcoatRoughness: 0.1,
+      clearcoatNormalMap: this.ripples,
+      clearcoatNormalScale: new THREE.Vector2(1.6, 1.6),
       vertexColors: true,
-      roughness: 0.12,
+      normalMap: this.ripples,
+      roughness: 0.24,
       metalness: 0,
       alphaTest: 0.5,
       emissive: 0xffffff,
@@ -265,7 +337,7 @@ export class Terrain {
     const sideMat = new THREE.MeshStandardMaterial({
       map: sideTex.map,
       bumpMap: sideTex.bump,
-      bumpScale: 1.4,
+      bumpScale: 0.7,
       roughness: 0.95,
       metalness: 0,
     });
@@ -281,7 +353,8 @@ export class Terrain {
     this.tufts.count = 0;
     this.tufts.receiveShadow = true;
 
-    this.group.add(groundMesh, waterMesh, skirtMesh, this.tufts, this.contactShadow());
+    this.shadow = this.contactShadow();
+    this.group.add(groundMesh, waterMesh, skirtMesh, this.tufts, this.shadow, this.footprint());
     this.rebuildGround();
     this.rebuildWater();
   }
@@ -326,6 +399,14 @@ export class Terrain {
     this.tufts.computeBoundingSphere();
   }
 
+  /** Lays the soft floor shadow away from the sun (a world-space position). */
+  aimShadow(sun: THREE.Vector3): void {
+    const len = Math.hypot(sun.x, sun.z) || 1;
+    const k = this.n * FLOOR_SHADOW.offset;
+    this.shadow.position.x = (-sun.x / len) * k;
+    this.shadow.position.z = (-sun.z / len) * k;
+  }
+
   /** Displayed water level per cell, 0..1 (animated by the caller). */
   setFlow(levels: ArrayLike<number>): void {
     for (let i = 0; i < this.flow.length; i++) this.flow[i] = levels[i] ?? 0;
@@ -339,6 +420,7 @@ export class Terrain {
       this.time * WATER_GLINT_DRIFT,
       Math.sin(this.time * 0.4) * 0.02
     );
+    this.ripples.offset.set(this.time * WATER_RIPPLE.drift, -this.time * WATER_RIPPLE.drift * 0.6);
     const pos = this.water.geo.getAttribute(
       'position'
     ) as THREE.BufferAttribute;
@@ -376,25 +458,33 @@ export class Terrain {
       const w = filtered(this.channel, this.n, x, z);
       const dig = smoothstep(0.3, 0.72, w);
       // Pressed seam: 1 on a cell border, 0 inside the cell.
-      const fx = x + this.n / 2 - Math.floor(x + this.n / 2);
-      const fz = z + this.n / 2 - Math.floor(z + this.n / 2);
+      // The groove wanders a little off the true cell line, as if pressed by hand.
+      const wx = x + this.n / 2 + SEAM.warp * (blotch(z * 2.3 + 11, x * 0.9) - 0.5) * 2;
+      const wz = z + this.n / 2 + SEAM.warp * (blotch(x * 2.3 + 5, z * 0.9) - 0.5) * 2;
+      const fx = wx - Math.floor(wx);
+      const fz = wz - Math.floor(wz);
       const edge = Math.min(fx, 1 - fx, fz, 1 - fz);
-      const seam = (1 - smoothstep(0, SEAM.width, edge)) * (1 - dig);
+      // Hand-pressed: the seam width wanders a little along each edge.
+      const sw = SEAM.width * (0.75 + 0.5 * blotch(x * 3.1 + 7, z * 3.1 + 3));
+      const seam = (1 - smoothstep(0, sw, edge)) * (1 - dig);
       // Rounded shoulder: steep at the cell edge, flat on top.
-      const t = Math.min(1, edge / SEAM.shoulder);
+      // The shoulder is wider in some places, narrower in others.
+      const sh = SEAM.shoulder * (0.6 + 0.8 * blotch(x * 2.2 + 13, z * 2.2 + 17));
+      const t = Math.min(1, edge / sh);
       const pillow = Math.sqrt(1 - (1 - t) * (1 - t));
       p[i * 3 + 1] =
         LEVEL.land +
         (LEVEL.bed - LEVEL.land) * dig -
         SEAM.depth * seam +
-        SEAM.pillow * pillow * (1 - dig);
+        (SEAM.pillow * pillow + SEAM.crown * Math.sin(fx * Math.PI) * Math.sin(fz * Math.PI)) * (1 - dig);
       const grain = hash(Math.floor(x + this.n / 2), Math.floor(z + this.n / 2));
       if (w < 0.18) {
         const b = blotch(x * MEADOW.blotchScale, z * MEADOW.blotchScale);
         tmp.copy(warm).lerp(cool, b);
         tmp.lerp(meadow, 1 - MEADOW.blotch);
-        tmp.lerp(meadowDeep, grain * MEADOW.grain);
-        tmp.lerp(sun, MEADOW.sun * smoothstep(0.12, 0.45, edge));
+        // Each pad a touch olive or honey, seeded per cell.
+        tmp.lerp(grain < 0.5 ? meadowDeep : warm, Math.abs(grain - 0.5) * 2 * MEADOW.grain);
+        tmp.lerp(sun, MEADOW.sun * smoothstep(0.04, 0.14, edge));
         tmp.lerp(meadowEdge, MEADOW.edge * (1 - smoothstep(0.02, 0.2, edge)));
       } else if (w < 0.55) tmp.copy(meadow).lerp(earth, smoothstep(0.18, 0.4, w));
       else tmp.copy(earth).lerp(bed, smoothstep(0.55, 0.85, w));
@@ -434,7 +524,10 @@ export class Terrain {
         u += Math.hypot(x - top[pv * 3]!, z - top[pv * 3 + 2]!);
       }
       const len = Math.hypot(x, z) || 1;
-      SKIRT_PROFILE.forEach(([depth, inset], r) => {
+      // The rolled lip swells and shrinks slowly around the board.
+      const swell = 0.6 + 0.8 * blotch(u * 0.9 + 3, 1.7);
+      SKIRT_PROFILE.forEach(([depth, inset0], r) => {
+        const inset = depth < 0.2 ? inset0 * swell : inset0;
         const o = (k * rows + r) * 3;
         const yy = y + (LEVEL.slabBottom - y) * depth;
         p[o] = x - (x / len) * inset;
@@ -456,15 +549,59 @@ export class Terrain {
     const col = geo.getAttribute('color') as THREE.BufferAttribute;
     const c = col.array as Float32Array;
     const base = new THREE.Color(PALETTE.water);
+    const deep = new THREE.Color(PALETTE.waterDeep);
     const shallow = new THREE.Color(PALETTE.waterShallow);
+    const rim = new THREE.Color(PALETTE.highlight);
     const tmp = new THREE.Color();
     for (let i = 0; i < xs.length; i++) {
       const w = filtered(this.flow, this.n, xs[i]!, zs[i]!);
-      // Lighter near the banks reads as shallow water.
-      tmp.copy(base).lerp(shallow, 1 - smoothstep(0.5, 0.95, w));
-      c.set([tmp.r, tmp.g, tmp.b, w], i * 4);
+      // Deep down the middle, a narrow shallow margin, and a thin bright
+      // meniscus right at the bank (the mesh is cut at w = 0.5).
+      const wobble = 0.14 * (blotch(xs[i]! * 2.7, zs[i]! * 2.7) - 0.5);
+      // Darker pools drift down the channel.
+      const pool = smoothstep(0.45, 0.8, blotch(xs[i]! * 1.3 + 9, zs[i]! * 1.3 + 4));
+      tmp.copy(base).lerp(deep, Math.max(smoothstep(0.9, 1, w), 0.75 * pool * smoothstep(0.6, 0.85, w)));
+      // The pale margin is broken into short stretches, not one stripe.
+      const broken = 0.4 + 0.6 * smoothstep(0.35, 0.7, blotch(xs[i]! * 5.3 + 2, zs[i]! * 5.3 + 8));
+      tmp.lerp(shallow, broken * (1 - smoothstep(0.52, 0.6, w + wobble)));
+      // The meniscus comes and goes along the bank.
+      const glint = smoothstep(0.35, 0.65, blotch(xs[i]! * 4.1 + 3, zs[i]! * 4.1));
+      tmp.lerp(rim, 0.3 * glint * (1 - smoothstep(0.5, 0.55, w + wobble)));
+      // Irregular wet edge: the cut line (alpha 0.5) wanders a little.
+      const edge = w + WATER_EDGE_WARP * (blotch(xs[i]! * 3.3 + 1, zs[i]! * 3.3 + 7) - 0.5) * (1 - smoothstep(0.5, 0.7, w));
+      c.set([tmp.r, tmp.g, tmp.b, edge], i * 4);
     }
     col.needsUpdate = true;
+  }
+
+  /** Tight dark contact edge right under the slab, square like the board. */
+  private footprint(): THREE.Mesh {
+    const size = 128;
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = size;
+    const ctx = canvas.getContext('2d');
+    const span = this.n * FLOOR_SHADOW.contactSpan;
+    if (ctx) {
+      const inner = (size * this.n) / span;
+      const o = (size - inner) / 2;
+      // Draw the square far off canvas: only its blurred shadow lands here.
+      ctx.shadowColor = `rgba(110,55,40,${FLOOR_SHADOW.contactAlpha})`;
+      ctx.shadowBlur = size * 0.03;
+      ctx.shadowOffsetX = size * 4;
+      ctx.fillStyle = '#000';
+      ctx.fillRect(o - size * 4, o, inner, inner);
+    }
+    const mesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(span, span),
+      new THREE.MeshBasicMaterial({
+        map: new THREE.CanvasTexture(canvas),
+        transparent: true,
+        depthWrite: false,
+      })
+    );
+    mesh.rotation.x = -Math.PI / 2;
+    mesh.position.y = LEVEL.slabBottom - 0.015;
+    return mesh;
   }
 
   private contactShadow(): THREE.Mesh {
@@ -473,22 +610,19 @@ export class Terrain {
     canvas.width = canvas.height = size;
     const ctx = canvas.getContext('2d');
     if (ctx) {
-      const g = ctx.createRadialGradient(
-        size / 2,
-        size / 2,
-        size * 0.18,
-        size / 2,
-        size / 2,
-        size / 2
-      );
-      g.addColorStop(0, 'rgba(60,40,25,0.32)');
-      g.addColorStop(1, 'rgba(60,40,25,0)');
-      ctx.fillStyle = g;
-      ctx.fillRect(0, 0, size, size);
+      // The board's square silhouette, blurred wide: drawn off canvas so
+      // only its shadow lands on the texture.
+      const inner = size / FLOOR_SHADOW.size;
+      const o = (size - inner) / 2;
+      ctx.shadowColor = `rgba(145,101,88,${FLOOR_SHADOW.alpha})`;
+      ctx.shadowBlur = size * 0.11;
+      ctx.shadowOffsetX = size * 4;
+      ctx.fillStyle = '#000';
+      ctx.fillRect(o - size * 4, o, inner, inner);
     }
     const tex = new THREE.CanvasTexture(canvas);
     const mesh = new THREE.Mesh(
-      new THREE.PlaneGeometry(this.n * 1.7, this.n * 1.7),
+      new THREE.PlaneGeometry(this.n * FLOOR_SHADOW.size, this.n * FLOOR_SHADOW.size),
       new THREE.MeshBasicMaterial({
         map: tex,
         transparent: true,

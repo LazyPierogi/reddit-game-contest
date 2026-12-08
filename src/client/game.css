@@ -1,6 +1,6 @@
 :root {
-  --paper: #f7e7d8;
-  --paper-deep: #eed6c3;
+  --paper: #fbdcc8;
+  --paper-deep: #f4cfb9;
   --ink: #2b2420;
   --ink-soft: #6b5d50;
   --line: #d3c5ae;
@@ -22,9 +22,9 @@ body {
   height: 100%;
   overflow: hidden;
   background: radial-gradient(
-    120% 90% at 50% 40%,
-    #f6efe2 0%,
-    var(--paper) 55%,
+    160% 130% at 34% 26%,
+    #fde2d0 0%,
+    var(--paper) 42%,
     var(--paper-deep) 100%
   );
   color: var(--ink);
