@@ -33,7 +33,7 @@ $('play').addEventListener('click', (event) => {
 function showDay(dayKey: string): void {
   const puzzle = puzzleForDay(dayKey);
   $('kicker').textContent =
-    `Diorama #${dayNumber(dayKey)} · ${puzzle.difficulty}`;
+    `Clayhaven #${dayNumber(dayKey)} · ${puzzle.difficulty}`;
   $('title').textContent = puzzle.title;
   $('scene-line').textContent = puzzle.scene;
   const url = stillFor(puzzle.id);

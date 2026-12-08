@@ -33,7 +33,7 @@ const OPENNESS = {
  * Puzzles that wait for a redesign (Mario, 2026-12-07). Remove an id when its
  * puzzle is rebuilt; the test below fails for an entry that is already in the band.
  */
-const PENDING_REDESIGN = new Set([2]);
+const PENDING_REDESIGN = new Set<number>([]);
 
 type Plan = { place: Partial<Record<PlaceKind, string[]>>; pickaxe?: string[] };
 
@@ -48,18 +48,17 @@ const TRAPS: Record<number, Plan> = {
     },
     pickaxe: ['C3', 'C5'],
   },
-  // Houses on both sides of Mario's door take the only places by the water.
-  2: {
+  // The river hugs the wall; Barb's houses stand in a row away from the water.
+  8: {
     place: {
-      water: ['B1', 'B2', 'B3', 'B4'],
-      bridge: ['B3'],
-      house: ['A2', 'A4'],
-      mill: ['A5'],
+      water: ['B1', 'C1', 'C2', 'C3', 'C4', 'C5'],
+      bridge: ['C2'],
+      house: ['A3', 'A4', 'A5'],
     },
-    pickaxe: ['C3'],
+    pickaxe: ['D2'],
   },
   // River along row B: the bridge lands on a house, so Barb cannot cross.
-  3: {
+  2: {
     place: {
       water: ['B1', 'B2', 'B3', 'B4', 'B5', 'C5', 'D5'],
       bridge: ['B2'],
@@ -67,12 +66,12 @@ const TRAPS: Record<number, Plan> = {
     },
   },
   // The granary opens for Mario, and the river stays on his side of the hedge.
-  4: {
+  3: {
     place: { water: ['B1', 'B2'], house: ['D1', 'E1'], mill: ['A2'] },
     pickaxe: ['C3'],
   },
   // The bridge serves Mario; the wall keeps Barb away from it.
-  5: {
+  4: {
     place: {
       water: ['B3', 'C3', 'D3', 'E3'],
       bridge: ['B3'],
@@ -100,7 +99,7 @@ const TRAPS: Record<number, Plan> = {
     pickaxe: ['D2'],
   },
   // The river runs around the village, so no house stands on its bank.
-  8: {
+  5: {
     place: {
       water: ['B1', 'C1', 'D1', 'E1', 'E2', 'E3', 'E4', 'E5', 'E6'],
       bridge: ['E3'],

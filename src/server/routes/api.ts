@@ -103,7 +103,7 @@ api.post('/share', async (c) => {
     const progress = await loadProgress(dayKey, userId);
     const best = progress?.best;
     const card = [
-      `Diorama #${dayNumber(dayKey)}`,
+      `Clayhaven #${dayNumber(dayKey)}`,
       best?.main ? MAIN_MARK[puzzleForDay(dayKey).main.type] : '·',
       best ? best.stars.map((s) => (s ? '★' : '☆')).join('') : '☆☆☆',
     ].join(' · ');

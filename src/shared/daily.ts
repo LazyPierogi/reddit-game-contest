@@ -5,7 +5,7 @@
 import type { Puzzle } from './engine.ts';
 import { PUZZLES } from './puzzles.ts';
 
-/** Diorama #1 is this UTC day. */
+/** Clayhaven #1 is this UTC day. */
 export const FIRST_DAY = '2026-11-13';
 
 /** First judging day (2026-12-09 to 2026-12-16): it shows PUZZLES[0]. */
@@ -26,7 +26,7 @@ export function isDayKey(value: unknown): value is string {
   );
 }
 
-/** 1-based day number: the N in "Diorama #N". */
+/** 1-based day number: the N in "Clayhaven #N". */
 export function dayNumber(dayKey: string): number {
   return Math.round((Date.parse(dayKey) - Date.parse(FIRST_DAY)) / DAY_MS) + 1;
 }

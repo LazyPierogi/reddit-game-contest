@@ -31,14 +31,14 @@
   "menu": {
     "items": [
       {
-        "label": "Diorama: post today's puzzle",
-        "description": "Creates a post pinned to today's diorama",
+        "label": "Clayhaven: post today's puzzle",
+        "description": "Creates a post pinned to today's village",
         "location": "subreddit",
         "forUserType": "moderator",
         "endpoint": "/internal/menu/post-today"
       },
       {
-        "label": "Diorama: post always-today demo",
+        "label": "Clayhaven: post always-today demo",
         "description": "Creates a post that always shows the current day",
         "location": "subreddit",
         "forUserType": "moderator",

@@ -2,6 +2,11 @@
 
 Project-specific collaboration feedback for the Reddit Daily Games Hackathon entry.
 
+## 2026-12-08 - Public text speaks in Mario's voice
+
+- Everything players, the public or the jury read (README, Devpost text, post titles and bodies, in-game copy, share comments) is written in Mario's voice with the `mario-voice` skill, with `respect-client` structure where the text is a submission document. First person, warm, direct, honest, light humor in parentheses, no marketing superlatives.
+- Why: the first README draft read like a neutral product page, not like Mario.
+
 ## 2026-11-13 - Tag every concept with Quantic Foundry motivations
 
 - When proposing or comparing game concepts, name the Quantic Foundry Gamer Motivation Model motivations each one serves (Action, Social, Mastery, Achievement, Immersion, Creativity and their sub-motivations, for example Discovery, Design, Strategy, Community). Source: https://quanticfoundry.com/gamer-motivation-model/

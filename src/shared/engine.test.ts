@@ -501,7 +501,7 @@ describe('masonry is never walked over', () => {
 });
 
 describe('what stops a walker', () => {
-  const p = PUZZLES.find((x) => x.id === 5)!;
+  const p = PUZZLES.find((x) => x.id === 4)!;
   const at = (ref: string) => parseCell(ref, p.size);
   const river: Action[] = ['B3', 'C3', 'D3', 'E3'].map((r) => ({
     t: 'place',
@@ -628,6 +628,8 @@ describe('daily rotation', () => {
       week,
       PUZZLES.map((p) => p.id)
     );
+    // The judging week order (Mario, 2026-12-08): varied tricks and goals.
+    assert.deepEqual(week, [1, 2, 3, 4, 5, 6, 7, 8]);
     assert.equal(puzzleForDay(ROTATION_START).id, PUZZLES[0]!.id);
   });
 

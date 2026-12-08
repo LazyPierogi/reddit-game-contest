@@ -1,6 +1,6 @@
 # GAME_DESIGN.md
 
-Working title: **Diorama** (placeholder). This file owns the game design spec. Decisions and their dates live in [PROJECT_MEMORY.md](PROJECT_MEMORY.md).
+Game title: **Clayhaven** (decided 2026-12-08). This file owns the game design spec. Decisions and their dates live in [PROJECT_MEMORY.md](PROJECT_MEMORY.md).
 
 ## Experience
 
@@ -219,18 +219,18 @@ Missing experience: the **"aha!" moment** (Mastery › Strategy). Causes found i
 
 ### Daily Content For Judging
 
-8 hand-made puzzles in `src/shared/puzzles.ts`, one for each judging day; the rotation repeats after 2026-12-16. Plans and layouts are measured by `openness` (Puzzle Design Rule 8: 2 to 3 plans, 10 to 50 layouts). Status 2026-12-07: puzzles 1, 3, 4, 5, 6, 7 and 8 meet the standard (3, 6, 7 and 8 were closed with landscape, 5 was loosened by reshaping the wall); puzzle 2 does not and waits for a redesign (too rigid).
+8 hand-made puzzles in `src/shared/puzzles.ts`, one for each judging day; the rotation repeats after 2026-12-16. Plans and layouts are measured by `openness` (Puzzle Design Rule 8: 2 to 3 plans, 10 to 50 layouts). Status 2026-12-08: all 8 puzzles meet the standard. Rotation order (Mario, 2026-12-08): the trick and the main goal change from day to day (pickaxe days are not back to back at the start) and the week ramps from Easy to Hard. Ids match the days: id N shows on day N of the rotation (renumbered 2026-12-08, old to new: 1→1, 3→2, 4→3, 5→4, 8→5, 6→6, 7→7, 2→8; notes written before that date use the old ids). The order is pinned in `engine.test.ts`.
 
 | Day | # | Title | Difficulty | Main goal | Trick | Plans | Layouts |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | 2026-12-09 | 1 | Barb's mill runs dry | Easy | Mill | Water arch through the town wall; the river bends so Barb keeps her side | 2 | 47 |
-| 2026-12-10 | 2 | Bread behind the wall | Easy | Walk (Mario) | Gate in the wall, bridge at Mario's door; houses leave the mill a place by the water | 1 | 2 |
-| 2026-12-11 | 3 | Houses by the water | Medium | Riverside (3) | The river bends around Mario's row, so his street is the riverbank. Two bushes shut the river out of the west edge and the south, which leaves three plans: along row B, down column 2 then along row D, or round by the north edge. Uses bushes, reeds, rock | 3 | 18 |
-| 2026-12-12 | 4 | The old granary | Medium | Walk (Mario) | Granary = Mario's archway; the river passes the hedge under the wall; the bridge lands at the bakery door | 2 | 44 |
-| 2026-12-13 | 5 | Two errands | Medium | Boat | One bridge, two errands. Gates in the wall let Mario and Barb share it. Two plans: the river passes the wall through the arch at C3 (bridge on the north bank, one gate at C2), or through the open gap at C4 (bridge in the gap, gates at C3 and C5) | 2 | 12 |
+| 2026-12-10 | 2 | Houses by the water | Medium | Riverside (3) | The river bends around Mario's row, so his street is the riverbank. Two bushes shut the river out of the west edge and the south, which leaves three plans: along row B, down column 2 then along row D, or round by the north edge. Uses bushes, reeds, rock | 3 | 18 |
+| 2026-12-11 | 3 | The old granary | Medium | Walk (Mario) | Granary = Mario's archway; the river passes the hedge under the wall; the bridge lands at the bakery door | 2 | 44 |
+| 2026-12-12 | 4 | Two errands | Medium | Boat | One bridge, two errands. Gates in the wall let Mario and Barb share it. Two plans: the river passes the wall through the arch at C3 (bridge on the north bank, one gate at C2), or through the open gap at C4 (bridge in the gap, gates at C3 and C5) | 2 | 12 |
+| 2026-12-13 | 5 | Lantern night | Hard | Walk (Barb) | The river runs through the village along Barb's row of houses, not around it. An orchard in row C shuts the river out of the middle, so it enters from the north bank and turns down column 5; the bridge stands by Barb's end or by the jetty. Uses bushes, a boulder, rock, reeds | 2 | 18 |
 | 2026-12-14 | 6 | The old gatehouse | Medium | Mill (Barb's) | The river passes the wall by the spring, not through the gatehouse, so Barb's corner stays free for houses A bush in D1 closes the river's way round the west edge | 3 | 12 |
 | 2026-12-15 | 7 | Behind the wall | Hard | Boat | Three parts of the old wall still stand (the rest are boulders): one is the arch for the river, one the gate for Mario, and the bridge stands where he crosses, by the granary side or round the orchard. Mario's neighbours must leave him a way out. Uses bushes, boulders, reeds | 2 | 36 |
-| 2026-12-16 | 8 | Lantern night | Hard | Walk (Barb) | The river runs through the village along Barb's row of houses, not around it. An orchard in row C shuts the river out of the middle, so it enters from the north bank and turns down column 5; the bridge stands by Barb's end or by the jetty. Uses bushes, a boulder, rock, reeds | 2 | 18 |
+| 2026-12-16 | 8 | The spring house | Hard | Walk (Barb) | A bridge at Barb's front door: the river runs straight along her street, so the bridge is her front step and her neighbours live on the riverbank. The obvious river hugs the wall, where the bridge's far end must be the gate and Barb's houses end up away from the water. The fallen wall (boulders) leaves three plans: river by her door, or along the wall with bridge and gate at C2/D2 or C5/D5. Uses boulders, reeds. No pickaxe trick: one strike is a plain gate | 3 | 15 |
 
 The 3 spike puzzles left the rotation; they stay in `src/shared/paper-puzzles.ts` as engine fixtures. Puzzle 4 uses start pieces of kind tree (a hedge); this is puzzle data, not a rule change.
 

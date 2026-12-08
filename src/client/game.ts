@@ -915,7 +915,7 @@ async function start(): Promise<void> {
   actions = restored.invalidAt === null ? (data.progress?.actions ?? []) : [];
   state = replay(puzzle, actions).state;
 
-  ui.kicker.textContent = `Diorama #${dayNumber(dayKey)} · ${puzzle.difficulty}`;
+  ui.kicker.textContent = `Clayhaven #${dayNumber(dayKey)} · ${puzzle.difficulty}`;
   ui.title.textContent = puzzle.title;
   ui.sceneLine.textContent = puzzle.scene;
   renderGoals(data.progress?.best ?? null);

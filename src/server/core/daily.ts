@@ -18,14 +18,14 @@ export function requestDayKey(): string {
 }
 
 export function postTitle(dayKey: string): string {
-  return `Diorama #${dayNumber(dayKey)} · ${puzzleForDay(dayKey).title}`;
+  return `Clayhaven #${dayNumber(dayKey)} · ${puzzleForDay(dayKey).title}`;
 }
 
 /** Creates the daily post for a day. Pass no day for the always-today demo post. */
 export async function createDioramaPost(dayKey?: string) {
   const postData: DioramaPostData | undefined = dayKey ? { dayKey } : undefined;
   return await reddit.submitCustomPost({
-    title: dayKey ? postTitle(dayKey) : 'Diorama · today’s puzzle',
+    title: dayKey ? postTitle(dayKey) : 'Clayhaven · today’s village',
     ...(postData ? { postData } : {}),
   });
 }
