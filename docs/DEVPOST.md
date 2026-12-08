@@ -64,7 +64,7 @@ devvit, devvit-web, three.js, typescript, hono, redis, vite, node.js
 ## Try it out
 
 - App listing: https://developers.reddit.com/apps/clayhaven
-- Demo post: [DO UZUPEŁNIENIA: demo post link]
+- Demo post: https://www.reddit.com/r/clayhaven/s/cWfj7a3AvK
 
 ## Judging criteria map (internal, do not paste)
 
