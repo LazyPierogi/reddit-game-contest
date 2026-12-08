@@ -12,16 +12,42 @@
   <body>
     <canvas id="scene" aria-label="Diorama board"></canvas>
     <header id="top" class="top">
-      <p class="kicker" id="kicker">Diorama</p>
-      <h1 class="title" id="title">Loading today’s diorama…</h1>
-      <p class="scene-line" id="scene-line"></p>
-      <div class="note" id="goals" aria-label="Goals"></div>
+      <div class="head">
+        <h1 class="title" id="title">Loading today’s diorama…</h1>
+        <p class="kicker" id="kicker">Diorama</p>
+      </div>
+      <div class="bar">
+        <button
+          type="button"
+          id="note-toggle"
+          class="summary"
+          aria-expanded="false"
+          aria-controls="note"
+        >
+          <span class="sum-mark" id="sum-mark" aria-hidden="true"></span>
+          <span class="sum-text" id="sum-text"></span>
+          <span class="sum-stars" id="sum-stars"></span>
+          <svg class="chev" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+            <path d="M6 9l6 6 6-6" />
+          </svg>
+        </button>
+        <div id="result" class="result" hidden>
+          <p id="result-text"></p>
+          <button type="button" id="share" class="btn ghost">
+            Share<span class="wide-only"> picture</span>
+          </button>
+        </div>
+      </div>
+      <div class="note" id="note">
+        <p class="scene-line" id="scene-line"></p>
+        <div id="goals" aria-label="Goals"></div>
+      </div>
     </header>
     <div id="labels" class="labels" aria-hidden="true"></div>
     <div id="bubbles" class="bubbles" aria-hidden="true"></div>
-    <div id="toast" class="toast" role="status" aria-live="polite"></div>
     <footer id="bottom" class="bottom">
       <div class="float">
+        <div id="toast" class="toast" role="status" aria-live="polite"></div>
         <p id="coach" class="coach" role="status" hidden></p>
         <button
           type="button"
@@ -32,12 +58,6 @@
         >
           ×2
         </button>
-        <div id="result" class="result" hidden>
-          <p id="result-text"></p>
-          <button type="button" id="share" class="btn ghost">
-            Share picture
-          </button>
-        </div>
       </div>
       <div
         id="tray"

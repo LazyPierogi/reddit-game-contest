@@ -5,9 +5,15 @@ import { context } from '@devvit/web/client';
 import type { Diorama } from './scene/diorama.ts';
 
 export const SPIKE_HUD = true;
+/** The readout shows only when the page URL carries ?hud. */
+const HUD_ON =
+  SPIKE_HUD && new URLSearchParams(window.location.search).has('hud');
 
 export function perfHud(d: Diorama, el: HTMLElement): void {
-  if (!SPIKE_HUD) return;
+  if (!HUD_ON) {
+    el.hidden = true;
+    return;
+  }
   const frames: number[] = [];
   let first: number | null = null;
   let last = 0;

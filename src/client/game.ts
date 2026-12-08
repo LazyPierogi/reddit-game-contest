@@ -67,6 +67,10 @@ const ui = {
   title: $('title'),
   sceneLine: $('scene-line'),
   goals: $('goals'),
+  noteToggle: $<HTMLButtonElement>('note-toggle'),
+  sumText: $('sum-text'),
+  sumMark: $('sum-mark'),
+  sumStars: $('sum-stars'),
   tray: $('tray'),
   undo: $<HTMLButtonElement>('undo'),
   restart: $<HTMLButtonElement>('restart'),
@@ -82,14 +86,32 @@ const ui = {
   perf: $('perf'),
 };
 
+/**
+ * Room the folded message lane (coach, result) would like under the board on
+ * tall screens. The board gives it up only when it has height to spare.
+ */
+const MESSAGE_LANE_PX = 64;
+
+/** game.css owns the layout choice; this reads it back. */
+const wideLayout = () =>
+  getComputedStyle(document.documentElement)
+    .getPropertyValue('--layout')
+    .trim() === 'wide';
+
 const diorama = new Diorama({
   canvas: ui.canvas,
   maxPixelRatio: 2,
-  insets: () => ({
-    top: ui.top.getBoundingClientRect().bottom,
-    bottom: window.innerHeight - ui.bottom.getBoundingClientRect().top,
-  }),
+  insets: () => {
+    const top = ui.top.getBoundingClientRect();
+    const bottom = window.innerHeight - ui.bottom.getBoundingClientRect().top;
+    return wideLayout()
+      ? { top: 0, bottom, left: top.right }
+      : { top: top.bottom, bottom, soft: MESSAGE_LANE_PX };
+  },
 });
+const relayout = () => diorama.relayout();
+new ResizeObserver(relayout).observe(ui.top);
+new ResizeObserver(relayout).observe(ui.bottom);
 perfHud(diorama, ui.perf);
 // Console access during the spike; also used to render the inline stills
 // (src/client/stills/, see docs/CODEBASE_MAP.md).
@@ -117,8 +139,6 @@ let toastTimer = 0;
 function toast(text: string, ms = 1600): void {
   if (!text) return;
   ui.toast.textContent = text;
-  // Above the board, never over the piece the player just touched.
-  ui.toast.style.top = `${ui.top.getBoundingClientRect().bottom + 6}px`;
   ui.toast.classList.add('show');
   clearTimeout(toastTimer);
   toastTimer = window.setTimeout(() => ui.toast.classList.remove('show'), ms);
@@ -232,6 +252,7 @@ function goalCells(g: Goal): number[] {
 /** A tap on a goal chip lights up its places and says the rule behind it. */
 function showGoal(g: Goal): void {
   if (busy) return;
+  setNote(false); // fold the note so the lit places show
   selectTool(null);
   const cells = goalCells(g);
   diorama.setHighlights(cells);
@@ -358,8 +379,25 @@ function noteBlock(
   return block;
 }
 
+/** Folds the goal note out over the board, or back to its summary line. */
+function setNote(open: boolean): void {
+  ui.top.classList.toggle('open', open);
+  ui.noteToggle.setAttribute('aria-expanded', String(open));
+}
+
 /** The day's goals as a paper note: what you must do, then what earns stars. */
 function renderGoals(result: Result | null): void {
+  const main = result ? result.main : null;
+  ui.noteToggle.dataset.state = main === null ? 'idle' : main ? 'yes' : 'no';
+  ui.sumMark.textContent = main === null ? '' : main ? '✓' : '✕';
+  ui.sumText.textContent = puzzle.main.text;
+  ui.sumStars.textContent = puzzle.stars
+    .map((_, k) => (result?.stars[k] ? '★' : '☆'))
+    .join('');
+  ui.sumStars.setAttribute(
+    'aria-label',
+    `${result?.stars.filter(Boolean).length ?? 0} of ${puzzle.stars.length} bonus stars`
+  );
   ui.goals.replaceChildren(
     noteBlock('required', 'To finish', 'required', [
       goalLine(puzzle.main, result ? result.main : null, true),
@@ -403,6 +441,7 @@ function renderTray(): void {
 }
 
 function selectTool(next: Tool | null): void {
+  if (next) setNote(false);
   tool = next && remaining(puzzle, state, next) > 0 ? next : null;
   if (tool && tool === nudgeTool && coachStep === 'done') {
     nudgeTool = null; // the hint did its job
@@ -513,6 +552,7 @@ function setSpeed(fast: boolean): void {
 async function live(): Promise<void> {
   if (busy) return;
   busy = true;
+  setNote(false);
   ui.speed.hidden = false;
   diorama.setHighlights([]);
   diorama.flagProps([]);
@@ -579,6 +619,7 @@ function refreshIdleAfterOrbit(): void {
 ui.canvas.addEventListener('pointerdown', (e) => {
   if (!e.isPrimary) return;
   if (e.pointerType === 'mouse' && e.button !== 0) return;
+  setNote(false);
   diorama.stopOrbit();
   const now = performance.now();
   drag = {
@@ -666,6 +707,9 @@ window.addEventListener('keydown', (e) => {
 });
 
 ui.life.addEventListener('click', () => void live());
+ui.noteToggle.addEventListener('click', () =>
+  setNote(!ui.top.classList.contains('open'))
+);
 ui.share.addEventListener('click', () => void shareShot());
 
 // ---------------------------------------------------------------- start
@@ -683,6 +727,8 @@ async function start(): Promise<void> {
   ui.title.textContent = puzzle.title;
   ui.sceneLine.textContent = puzzle.scene;
   renderGoals(data.progress?.best ?? null);
+  // A fresh day opens with its goals in view; they fold on the first move.
+  setNote(actions.length === 0 && !data.progress?.best);
   diorama.sync(state.board);
   diorama.settleWater();
   buildLabels(state.board);

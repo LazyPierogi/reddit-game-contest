@@ -19,7 +19,17 @@ import {
 } from './props.ts';
 import { roundCorner, Terrain } from './terrain.ts';
 
-export type Insets = { top: number; bottom: number };
+/**
+ * UI bands around the stage, in CSS px. `soft` is extra room under the board
+ * that it gives up only when it has height to spare (a message lane).
+ */
+export type Insets = {
+  top: number;
+  bottom: number;
+  left?: number;
+  right?: number;
+  soft?: number;
+};
 
 export type DioramaOptions = {
   canvas: HTMLCanvasElement;
@@ -802,8 +812,10 @@ export class Diorama {
     const W = canvas.clientWidth || window.innerWidth;
     const H = canvas.clientHeight || window.innerHeight;
     const insets = this.opts.insets?.() ?? { top: 0, bottom: 0 };
+    const left = insets.left ?? 0;
+    const right = insets.right ?? 0;
     const pad = CAMERA.pad;
-    const availW = Math.max(40, W - pad * 2);
+    const availW = Math.max(40, W - left - right - pad * 2);
     const availH = Math.max(40, H - insets.top - insets.bottom - pad * 2);
     const cam = this.camera;
     cam.aspect = W / H;
@@ -812,6 +824,7 @@ export class Diorama {
     // free area; identical for every azimuth.
     let dist = 30;
     let box = { x0: 0, x1: 0, y0: 0, y1: 0 };
+    let scale = 1;
     for (let pass = 0; pass < 4; pass++) {
       cam.position.copy(dir).multiplyScalar(dist);
       cam.lookAt(0, 0, 0);
@@ -827,15 +840,20 @@ export class Diorama {
         box.y0 = Math.min(box.y0, py);
         box.y1 = Math.max(box.y1, py);
       }
-      dist *= Math.max((box.x1 - box.x0) / availW, (box.y1 - box.y0) / availH);
+      scale = Math.max((box.x1 - box.x0) / availW, (box.y1 - box.y0) / availH);
+      dist *= scale;
     }
     this.cameraDist = dist;
-    // Slide the frame so the board's centre sits in the middle of the free area.
-    const targetY = insets.top + pad + availH / 2;
+    // Centre the board in the free area. When the width limits it, lift it
+    // by up to the soft inset so the message lane stays clear.
+    const spare = Math.max(0, availH - (box.y1 - box.y0) / scale);
+    const lift = Math.min(spare, insets.soft ?? 0);
+    const targetX = left + pad + availW / 2;
+    const targetY = insets.top + pad + (availH - lift) / 2;
     cam.setViewOffset(
       W,
       H,
-      (box.x0 + box.x1) / 2 - W / 2,
+      (box.x0 + box.x1) / 2 - targetX,
       (box.y0 + box.y1) / 2 - targetY,
       W,
       H
