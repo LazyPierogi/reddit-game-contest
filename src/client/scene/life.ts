@@ -25,6 +25,23 @@ function faceYaw(a: THREE.Vector3, b: THREE.Vector3): number {
 }
 
 /**
+ * Yaw of the boat at the spring: facing the next water cell, or the jetty when
+ * the route is a single cell. One owner, so the waiting boat and the sailing
+ * boat start with the same heading and never swing round when the run begins.
+ */
+function boatStartYaw(
+  d: Diorama,
+  board: Board,
+  path: number[]
+): number | undefined {
+  const spring = path[0];
+  const jetty = findStruct(board, new Set(['jetty']))[0];
+  const toward = path[1] ?? jetty;
+  if (spring === undefined || toward === undefined) return undefined;
+  return faceYaw(d.cellPosition(spring), d.cellPosition(toward));
+}
+
+/**
  * Before Bring to life, the cast waits where its run starts: the boat in the
  * spring pool, each walker at their door facing the first step of the route.
  */
@@ -39,11 +56,7 @@ export function placeIdle(d: Diorama, p: Puzzle, board: Board): void {
       const boat = buildBoat();
       boat.userData.actorKind = 'boat';
       boat.position.copy(d.cellPosition(spring, LEVEL.water));
-      const next = route.path[1];
-      const jetty = findStruct(board, new Set(['jetty']))[0];
-      const toward = next ?? jetty;
-      if (toward !== undefined)
-        boat.rotation.y = faceYaw(boat.position, d.cellPosition(toward));
+      boat.rotation.y = boatStartYaw(d, board, route.path) ?? 0;
       d.actors.add(boat);
     }
   }
@@ -223,7 +236,9 @@ export async function sailBoat(
     const last = points[points.length - 1]!;
     points.push(last.clone().lerp(d.cellPosition(jetty, LEVEL.water), BOAT_DOCK_PULL));
   }
-  boat.position.copy(points[0]!);
+  boat.position.copy(points[0]!); // where placeIdle() left it waiting
+  // Start with the heading it waited with, so it never swings round first.
+  boat.rotation.y = boatStartYaw(d, board, route.path) ?? 0;
   d.actors.add(boat);
   if (points.length > 1)
     await travel(
