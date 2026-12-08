@@ -165,17 +165,17 @@ def score(puzzle, solution):
 PUZZLES = [
     {
         "id": 1,
-        "title": "Bram and the storm",
+        "title": "Mario and the storm",
         "difficulty": "Easy",
-        "scene": "Bram the fisherman must sail home before the storm, then fetch bread from the bakery.",
+        "scene": "Mario the fisherman must sail home before the storm, then fetch bread from the bakery.",
         "size": 5,
-        "anchors": [("spring", "B1"), ("jetty", "D5"), ("home", "A3", "Bram"), ("bakery", "E3")],
+        "anchors": [("spring", "B1"), ("jetty", "D5"), ("home", "A3", "Mario"), ("bakery", "E3")],
         "start": [],
         "set": {"water": 6, "bridge": 1, "block": 1, "house": 2, "mill": 1, "pickaxe": 1},
         "main": {"type": "boat", "text": "The boat reaches the jetty"},
         "stars": [
-            {"type": "walk", "from": "A3", "to": "E3", "text": "Bram walks from his house to the bakery"},
-            {"type": "houses", "home": "A3", "n": 3, "text": "Three houses stand together, Bram's included"},
+            {"type": "walk", "from": "A3", "to": "E3", "text": "Mario walks from his house to the bakery"},
+            {"type": "houses", "home": "A3", "n": 3, "text": "Three houses stand together, Mario's included"},
             {"type": "mill", "text": "A mill turns"},
         ],
         "solutions": [
@@ -184,9 +184,9 @@ PUZZLES = [
             {"name": "Alternative: masonry block + pickaxe underpass",
              "place": {"water": ["B2", "C2", "C3", "C4", "D4"], "block": ["C3"], "house": ["A2", "A4"], "mill": ["D2"]},
              "pickaxe": ["C3"]},
-            {"name": "Alternative: river along row B, bridge at Bram's door",
+            {"name": "Alternative: river along row B, bridge at Mario's door",
              "place": {"water": ["B2", "B3", "B4", "C4", "D4"], "bridge": ["B3"], "house": ["A2", "A4"], "mill": ["C2"]}},
-            {"name": "Trap: mill at Bram's door walls him in",
+            {"name": "Trap: mill at Mario's door walls him in",
              "place": {"water": ["B2", "C2", "C3", "C4", "D4"], "bridge": ["C3"], "house": ["A2", "A4"], "mill": ["B3"]},
              "expect_fail": True},
         ],
@@ -194,52 +194,52 @@ PUZZLES = [
             "Does the tester read the flowing water as 'the river stops here'?",
             "Does anyone try 'Bring to life' before the river is finished? (Encourage it.)",
             "Do they find the masonry-plus-pickaxe crossing without a hint?",
-            "Trap: with houses at A2 and A4, Bram's only exit is B3. Anything placed there (mill, house) walls him in.",
+            "Trap: with houses at A2 and A4, Mario's only exit is B3. Anything placed there (mill, house) walls him in.",
         ],
     },
     {
         "id": 2,
-        "title": "Mira's mill runs dry",
+        "title": "Barb's mill runs dry",
         "difficulty": "Medium",
-        "scene": "The old town wall cut off Mira's mill from the spring. Bring the water back.",
+        "scene": "The old town wall cut off Barb's mill from the spring. Bring the water back.",
         "size": 5,
-        "anchors": [("spring", "A3"), ("millA", "E2", "Mira's mill"), ("home", "A5", "Mira")],
+        "anchors": [("spring", "A3"), ("millA", "E2", "Barb's mill"), ("home", "A5", "Barb")],
         "start": [("wall", "C1"), ("wall", "C2"), ("wall", "C3"), ("wall", "C4"), ("wall", "C5")],
         "set": {"water": 4, "block": 1, "house": 2, "tree": 3, "pickaxe": 2},
-        "main": {"type": "mill", "text": "Mira's mill turns"},
+        "main": {"type": "mill", "text": "Barb's mill turns"},
         "stars": [
-            {"type": "walk", "from": "A5", "to": "E2", "text": "Mira walks from her house to her mill"},
+            {"type": "walk", "from": "A5", "to": "E2", "text": "Barb walks from her house to her mill"},
             {"type": "forest", "n": 3, "text": "A forest of 3 trees grows"},
             {"type": "riverside", "n": 2, "text": "Two houses stand on the riverbank"},
         ],
         "solutions": [
-            {"name": "Intended: river bends left, Mira keeps her side",
+            {"name": "Intended: river bends left, Barb keeps her side",
              "place": {"water": ["A2", "B2", "C2", "D2"], "house": ["B1", "D1"], "tree": ["A4", "B4", "B3"]},
              "pickaxe": ["C2", "C5"]},
-            {"name": "Trap: straight river cuts Mira off (needs a third strike)",
+            {"name": "Trap: straight river cuts Barb off (needs a third strike)",
              "place": {"water": ["B3", "C3", "D3", "E3"], "house": ["B2", "D2"], "tree": ["D4", "E4", "E5"]},
              "pickaxe": ["C3", "C5"], "expect_fail": True},
         ],
         "watch": [
             "Do they understand that the wall is carvable without being told? (Crack texture on the wall cards.)",
-            "Do they spend the first strike on the water arch, then discover they need a gate for Mira?",
-            "The shortest river (straight down) puts Mira on the wrong side. Do they discover the bend, and how?",
-            "Does the forest compete with Mira's walking route on the right side?",
+            "Do they spend the first strike on the water arch, then discover they need a gate for Barb?",
+            "The shortest river (straight down) puts Barb on the wrong side. Do they discover the bend, and how?",
+            "Does the forest compete with Barb's walking route on the right side?",
         ],
     },
     {
         "id": 3,
         "title": "Lantern night",
         "difficulty": "Hard",
-        "scene": "Tonight is the lantern festival. Mira must reach the bakery, and the river boat brings the lanterns.",
+        "scene": "Tonight is the lantern festival. Barb must reach the bakery, and the river boat brings the lanterns.",
         "size": 6,
-        "anchors": [("spring", "A1"), ("jetty", "F6"), ("home", "A6", "Mira"), ("bakery", "F1")],
+        "anchors": [("spring", "A1"), ("jetty", "F6"), ("home", "A6", "Barb"), ("bakery", "F1")],
         "start": [("wall", "D1"), ("wall", "D2"), ("wall", "D3")],
         "set": {"water": 9, "block": 1, "house": 3, "mill": 1, "pickaxe": 2},
         "main": {"type": "boat", "text": "The lantern boat reaches the jetty"},
         "stars": [
-            {"type": "walk", "from": "A6", "to": "F1", "text": "Mira walks from her house to the bakery"},
-            {"type": "houses", "home": "A6", "n": 4, "text": "Four houses stand together, Mira's included"},
+            {"type": "walk", "from": "A6", "to": "F1", "text": "Barb walks from her house to the bakery"},
+            {"type": "houses", "home": "A6", "n": 4, "text": "Four houses stand together, Barb's included"},
             {"type": "mill", "text": "A mill turns"},
         ],
         "solutions": [
@@ -247,7 +247,7 @@ PUZZLES = [
              "place": {"water": ["A2", "B2", "B3", "C3", "C4", "D4", "E4", "E5", "F5"], "block": ["D4"],
                        "house": ["A5", "A4", "A3"], "mill": ["B4"]},
              "pickaxe": ["D4", "D3"]},
-            {"name": "Trap: houses around Mira's door",
+            {"name": "Trap: houses around Barb's door",
              "place": {"water": ["A2", "B2", "B3", "C3", "C4", "D4", "E4", "E5", "F5"], "block": ["D4"],
                        "house": ["A5", "B6", "B5"], "mill": ["C2"]},
              "pickaxe": ["D4", "D3"], "expect_fail": True},
@@ -255,7 +255,7 @@ PUZZLES = [
         "watch": [
             "How long until they notice that a single crossing cell must touch land on both sides?",
             "Do they try the water arch through the old wall and then run out of strikes?",
-            "Do the four houses box Mira in? Does the tester see why on 'Bring to life'?",
+            "Do the four houses box Barb in? Does the tester see why on 'Bring to life'?",
             "Is this too hard for a 2 to 4 minute daily? Note the time to the first star and to three stars.",
         ],
     },
@@ -351,7 +351,7 @@ def tiles_html():
     for kind, (label, fill, ink, count) in TILES.items():
         crack = " crack" if kind == "block" else ""
         cards += [f'<div class="tile{crack}" style="background:{fill};color:{ink}">{label}</div>'] * count
-    tokens = ["Boat", "Bram", "Mira"]
+    tokens = ["Boat", "Mario", "Barb"]
     cards += [f'<div class="tile token">{t}</div>' for t in tokens]
     return f"""
 <section class="page">

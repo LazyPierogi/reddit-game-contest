@@ -79,7 +79,7 @@ const FIXTURES: Fixture[] = [
   },
   {
     puzzle: 1,
-    name: "Alternative: river along row B, bridge at Bram's door",
+    name: "Alternative: river along row B, bridge at Mario's door",
     expect: ALL,
     place: {
       water: ['B2', 'B3', 'B4', 'C4', 'D4'],
@@ -90,7 +90,7 @@ const FIXTURES: Fixture[] = [
   },
   {
     puzzle: 1,
-    name: "Trap: mill at Bram's door walls him in",
+    name: "Trap: mill at Mario's door walls him in",
     expect: NO_WALK,
     place: {
       water: ['B2', 'C2', 'C3', 'C4', 'D4'],
@@ -101,7 +101,7 @@ const FIXTURES: Fixture[] = [
   },
   {
     puzzle: 2,
-    name: 'Intended: river bends left, Mira keeps her side',
+    name: 'Intended: river bends left, Barb keeps her side',
     expect: ALL,
     place: {
       water: ['A2', 'B2', 'C2', 'D2'],
@@ -112,7 +112,7 @@ const FIXTURES: Fixture[] = [
   },
   {
     puzzle: 2,
-    name: 'Trap: straight river cuts Mira off',
+    name: 'Trap: straight river cuts Barb off',
     expect: NO_WALK,
     place: {
       water: ['B3', 'C3', 'D3', 'E3'],
@@ -123,7 +123,7 @@ const FIXTURES: Fixture[] = [
   },
   {
     puzzle: 3,
-    name: 'Former underpass at D4: without a bridge Mira cannot cross',
+    name: 'Former underpass at D4: without a bridge Barb cannot cross',
     expect: NO_WALK,
     place: {
       water: ['A2', 'B2', 'B3', 'C3', 'C4', 'D4', 'E4', 'E5', 'F5'],
@@ -135,7 +135,7 @@ const FIXTURES: Fixture[] = [
   },
   {
     puzzle: 3,
-    name: 'Trap: houses around Mira’s door',
+    name: 'Trap: houses around Barb’s door',
     expect: NO_WALK,
     place: {
       water: ['A2', 'B2', 'B3', 'C3', 'C4', 'D4', 'E4', 'E5', 'F5'],
@@ -364,7 +364,7 @@ describe('landscape: bushes, boulders, rock and reeds', () => {
     size: 5,
     anchors: [
       { kind: 'spring', cell: 'A1' },
-      { kind: 'home', cell: 'E5', who: 'Bram' },
+      { kind: 'home', cell: 'E5', who: 'Mario' },
     ],
     start: [
       { kind: 'bush', cell: 'B2' },
@@ -542,7 +542,7 @@ describe('goals count every house', () => {
       main: { type: 'riverside', n: 1, text: '' },
     };
     const at = (ref: string) => parseCell(ref, p.size);
-    // Bram's home A3 touches flowing water at A2.
+    // Mario's home A3 touches flowing water at A2.
     const s = replay(p, [
       { t: 'place', tool: 'water', cell: at('A1') },
       { t: 'place', tool: 'water', cell: at('A2') },

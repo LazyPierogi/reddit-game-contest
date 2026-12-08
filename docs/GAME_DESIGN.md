@@ -50,7 +50,7 @@ Fixed start pieces that take away one or more of the three things a meadow cell 
 
 Masonry rule (Mario, 2026-12-04): a bridge is a bridge, masonry is masonry. People and the boat pass **under** carved masonry, never over it. Carved on meadow it is a passage (gate, archway); carved on water it is an arch for the river and the boat, and walkers cannot use it. Only a bridge crosses water.
 
-Emergent example: the same old stone building can be an archway for Bram or an arch for the river, never both (puzzle 4, "The old granary").
+Emergent example: the same old stone building can be an archway for Mario or an arch for the river, never both (puzzle 4, "The old granary").
 
 ## Art Direction
 
@@ -73,7 +73,7 @@ Approved render target (Mario, 2026-12-07): [`docs/art/render-target.png`](art/r
 - Water: glossy turquoise with soft ripples and small white foam where it meets the wheel or the boat.
 - Villagers: simple peg-doll figures, no faces.
 
-**Full-cell bases (readability rule).** Every object stands on its own distinct base that fills its whole cell edge to edge, so the player sees where each cell begins and ends and knows at a glance whether a villager can pass. Without it a small object on plain grass leaves a visible gap, and players expect to slip through diagonally (puzzle 5: Bram's house B1 and the wall C2 touch only at a corner). Bases in the target:
+**Full-cell bases (readability rule).** Every object stands on its own distinct base that fills its whole cell edge to edge, so the player sees where each cell begins and ends and knows at a glance whether a villager can pass. Without it a small object on plain grass leaves a visible gap, and players expect to slip through diagonally (puzzle 5: Mario's house B1 and the wall C2 touch only at a corner). Bases in the target:
 
 | Object | Base |
 | --- | --- |
@@ -141,12 +141,12 @@ Reference: in Tiny Glade, openings appear where a path meets a wall (door, wider
 
 ## First Five Minutes (example day)
 
-**Daily scene:** "Bram the fisherman must get home before the storm."
+**Daily scene:** "Mario the fisherman must get home before the storm."
 **Main goal:** ⛵ the boat reaches the jetty.
-**Stars:** ★ Bram walks from the jetty to his house with dry feet. ★ Three houses stand together. ★ The mill turns.
+**Stars:** ★ Mario walks from the jetty to his house with dry feet. ★ Three houses stand together. ★ The mill turns.
 **Daily set:** Water ×8, Masonry block ×1, Bridge ×1, House ×2, Mill ×1, Pickaxe ×1.
 
-Starting 5×5 board (S spring, J jetty, H Bram's house, O old oak, `.` meadow):
+Starting 5×5 board (S spring, J jetty, H Mario's house, O old oak, `.` meadow):
 
 ```
    1 2 3 4 5
@@ -159,17 +159,17 @@ E  . . . . J
 
 | Time | Player sees and does | Design intent |
 | --- | --- | --- |
-| 0:00 | In the feed: the post preview is the live diorama in warm morning light. Title: "Diorama #N · Bram must get home before the storm". | The first frame sells the game with no text to read. |
+| 0:00 | In the feed: the post preview is the live diorama in warm morning light. Title: "Diorama #N · Mario must get home before the storm". | The first frame sells the game with no text to read. |
 | 0:05 | Tap. The camera eases in. The scene sentence appears, then the goal chip ⛵ and three star chips. | One sentence of stakes. Goals are visible before any action. |
 | 0:10 | Tray at the bottom with counts. First-run hint: a ghost hand drags Water next to the spring. Water settles in with a soft squash and starts flowing. | Teaches the verb in one gesture. Instant tactile feedback. |
 | 0:40 | The player extends the river. The flowing water shows where it stops. The oak sits on the short diagonal, so the river bends. | Discovery through constant visible state. |
 | 1:00 | The player presses Bring to life early. The boat sails and bumps at the end of the channel with a small "?". | Teaches that Bring to life is a free test, not a submit button. |
-| 1:30 | River done. Bring to life: the boat reaches the jetty. ⛵ ✓ with a soft celebration. Bram steps out, walks to the bank, and stops with a splash: the river is between him and his house. Star 1 stays empty and shows why. | The failure shows its cause. The player knows the next problem without being told. |
-| 2:00 | The player places the bridge. Or places the masonry block on the river: the water stops. A hint pulses on the pickaxe. Strike once: an arch opens and the water flows again, but Bram still needs the bridge (since 2026-12-04 nobody walks over masonry). | The pickaxe moment. |
-| 2:45 | Houses next to Bram's home, the mill on the bank. Bring to life: the boat sails, the wheel turns, Bram walks home, lights turn on. ★★★ | Full payoff. Every system moves at once. |
+| 1:30 | River done. Bring to life: the boat reaches the jetty. ⛵ ✓ with a soft celebration. Mario steps out, walks to the bank, and stops with a splash: the river is between him and his house. Star 1 stays empty and shows why. | The failure shows its cause. The player knows the next problem without being told. |
+| 2:00 | The player places the bridge. Or places the masonry block on the river: the water stops. A hint pulses on the pickaxe. Strike once: an arch opens and the water flows again, but Mario still needs the bridge (since 2026-12-04 nobody walks over masonry). | The pickaxe moment. |
+| 2:45 | Houses next to Mario's home, the mill on the bank. Bring to life: the boat sails, the wheel turns, Mario walks home, lights turn on. ★★★ | Full payoff. Every system moves at once. |
 | 3:15 | Decorate: an unlimited decor drawer (flowers, fences, lanterns) that never touches the rules. | Design expression without breaking the puzzle. |
 | 3:45 | Photo mode: rotate 90°, zoom, frame. Capture. Result card: `Diorama #N · ⛵ · ★★★` over the frame. Share as a comment in the post. | Organic sharing. The artifact is the share card. |
-| 4:15 | Results: tomorrow's teaser ("Tomorrow: Mira's mill runs dry"), countdown, streak. The comments below show other players' dioramas. | Reason to return. The community sees many different solutions to the same day. |
+| 4:15 | Results: tomorrow's teaser ("Tomorrow: Barb's mill runs dry"), countdown, streak. The comments below show other players' dioramas. | Reason to return. The community sees many different solutions to the same day. |
 
 ## Findings From This Walkthrough
 
@@ -187,7 +187,7 @@ Chosen by Mario on 2026-12-04 after the iPhone playtest of the spike build ("tec
 
 Missing experience: the **"aha!" moment** (Mastery › Strategy). Causes found in play and in the engine:
 
-1. **Unreadable start.** The boat is not visible, the spring does not read as a water source or as the boat's start, and nothing shows which house is Bram's and which is the bakery. The player guesses, so the result depends on luck. This breaks the fairness rule in practice.
+1. **Unreadable start.** The boat is not visible, the spring does not read as a water source or as the boat's start, and nothing shows which house is Mario's and which is the bakery. The player guesses, so the result depends on luck. This breaks the fairness rule in practice.
 2. **Bring to life adds no information.** Live water already shows whether the boat and the mill succeed; house clusters are visible. Only the walk goal is unknown before the run, so Bring to life confirms instead of testing.
 3. **No star tension.** Puzzle 1 leaves 1 water, the masonry block, and the pickaxe unused; puzzle 2 leaves the masonry block. Stars never take tiles or cells from each other.
 4. **Main goal is a straight line.** Puzzle 1 main goal took 5 taps and about 20 s; 3 stars took under 1 min (target: more than 60 s).
@@ -220,14 +220,14 @@ Missing experience: the **"aha!" moment** (Mastery › Strategy). Causes found i
 
 | Day | # | Title | Difficulty | Main goal | Trick | Plans | Layouts |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| 2026-12-09 | 1 | Mira's mill runs dry | Easy | Mill | Water arch through the town wall; the river bends so Mira keeps her side | 2 | 47 |
-| 2026-12-10 | 2 | Bread behind the wall | Easy | Walk (Bram) | Gate in the wall, bridge at Bram's door; houses leave the mill a place by the water | 1 | 2 |
-| 2026-12-11 | 3 | Houses by the water | Medium | Riverside (3) | The river bends around Bram's row, so his street is the riverbank. Two bushes shut the river out of the west edge and the south, which leaves three plans: along row B, down column 2 then along row D, or round by the north edge. Uses bushes, reeds, rock | 3 | 18 |
-| 2026-12-12 | 4 | The old granary | Medium | Walk (Bram) | Granary = Bram's archway; the river passes the hedge under the wall; the bridge lands at the bakery door | 2 | 44 |
-| 2026-12-13 | 5 | Two errands | Medium | Boat | One bridge, two errands. Gates in the wall let Bram and Mira share it. Two plans: the river passes the wall through the arch at C3 (bridge on the north bank, one gate at C2), or through the open gap at C4 (bridge in the gap, gates at C3 and C5) | 2 | 12 |
-| 2026-12-14 | 6 | The old gatehouse | Medium | Mill (Mira's) | The river passes the wall by the spring, not through the gatehouse, so Mira's corner stays free for houses A bush in D1 closes the river's way round the west edge | 3 | 12 |
-| 2026-12-15 | 7 | Behind the wall | Hard | Boat | Three parts of the old wall still stand (the rest are boulders): one is the arch for the river, one the gate for Bram, and the bridge stands where he crosses, by the granary side or round the orchard. Bram's neighbours must leave him a way out. Uses bushes, boulders, reeds | 2 | 36 |
-| 2026-12-16 | 8 | Lantern night | Hard | Walk (Mira) | The river runs through the village along Mira's row of houses, not around it. An orchard in row C shuts the river out of the middle, so it enters from the north bank and turns down column 5; the bridge stands by Mira's end or by the jetty. Uses bushes, a boulder, rock, reeds | 2 | 18 |
+| 2026-12-09 | 1 | Barb's mill runs dry | Easy | Mill | Water arch through the town wall; the river bends so Barb keeps her side | 2 | 47 |
+| 2026-12-10 | 2 | Bread behind the wall | Easy | Walk (Mario) | Gate in the wall, bridge at Mario's door; houses leave the mill a place by the water | 1 | 2 |
+| 2026-12-11 | 3 | Houses by the water | Medium | Riverside (3) | The river bends around Mario's row, so his street is the riverbank. Two bushes shut the river out of the west edge and the south, which leaves three plans: along row B, down column 2 then along row D, or round by the north edge. Uses bushes, reeds, rock | 3 | 18 |
+| 2026-12-12 | 4 | The old granary | Medium | Walk (Mario) | Granary = Mario's archway; the river passes the hedge under the wall; the bridge lands at the bakery door | 2 | 44 |
+| 2026-12-13 | 5 | Two errands | Medium | Boat | One bridge, two errands. Gates in the wall let Mario and Barb share it. Two plans: the river passes the wall through the arch at C3 (bridge on the north bank, one gate at C2), or through the open gap at C4 (bridge in the gap, gates at C3 and C5) | 2 | 12 |
+| 2026-12-14 | 6 | The old gatehouse | Medium | Mill (Barb's) | The river passes the wall by the spring, not through the gatehouse, so Barb's corner stays free for houses A bush in D1 closes the river's way round the west edge | 3 | 12 |
+| 2026-12-15 | 7 | Behind the wall | Hard | Boat | Three parts of the old wall still stand (the rest are boulders): one is the arch for the river, one the gate for Mario, and the bridge stands where he crosses, by the granary side or round the orchard. Mario's neighbours must leave him a way out. Uses bushes, boulders, reeds | 2 | 36 |
+| 2026-12-16 | 8 | Lantern night | Hard | Walk (Barb) | The river runs through the village along Barb's row of houses, not around it. An orchard in row C shuts the river out of the middle, so it enters from the north bank and turns down column 5; the bridge stands by Barb's end or by the jetty. Uses bushes, a boulder, rock, reeds | 2 | 18 |
 
 The 3 spike puzzles left the rotation; they stay in `src/shared/paper-puzzles.ts` as engine fixtures. Puzzle 4 uses start pieces of kind tree (a hedge); this is puzzle data, not a rule change.
 
@@ -236,7 +236,7 @@ The 3 spike puzzles left the rotation; they stay in `src/shared/paper-puzzles.ts
 Mario played the Trick of the Day build on 2026-12-04. Decisions (all four as recommended):
 
 1. **Varied main goals** from the existing goal types, no new type. See Puzzle Design Rule 4.
-2. **Every house counts.** In "houses stand together" and "houses stand on the riverbank", placed houses and the cast's homes (Bram's, Mira's) both count; the bakery and mills do not. Engine: `HOUSES` in `src/shared/engine.ts`. Chip rule texts say so.
+2. **Every house counts.** In "houses stand together" and "houses stand on the riverbank", placed houses and the cast's homes (Mario's, Barb's) both count; the bakery and mills do not. Engine: `HOUSES` in `src/shared/engine.ts`. Chip rule texts say so.
 3. **Bridges span the river.** Exact rule in the tile catalog (engine `bridgeSpan`, refusal `needs-banks`). The bridge keeps the banks it was built between (`Cell.span`), and the scene turns the deck to match.
 4. **Nobody walks on masonry.** See the masonry rule under the tile catalog. The underpass trick is retired; puzzles 2, 4, 5, 6 and 8 were redesigned (the whole week was re-proved). The masonry block left the player's daily sets.
 5. **Neighbouring houses face one way** (scene only): a straight row faces across its length, a group faces where most of its members see a street or the river (`buildingTurn` in `src/client/scene/diorama.ts`). Merging them into one mesh waits for the art pass.
@@ -247,13 +247,13 @@ Built 2026-12-04 (checked in the browser pane at 375x812; phone check pending):
 
 1. The boat waits in the spring pool from the start, and sails out from there on Bring to life.
 2. Characters wait at their own door, on the side that faces the camera. Walkers are 1.35x larger (`ACTOR.walkerScale` in `look.ts`).
-3. Name tags over the fixed pieces: Bram and Mira (with their colour), Spring, Jetty, the mill's owner, and the old oak when a goal names it. The bakery carries a 3D rooftop bread loaf emblem instead of a text tag (2026-12-08). Tags are DOM, so share pictures stay clean.
+3. Name tags over the fixed pieces: Mario and Barb (with their colour), the mill's owner, and the old oak when a goal names it. The spring and the jetty get no tag on screen (they took too much room); the goal texts still name them. The bakery carries a 3D rooftop bread loaf emblem instead of a text tag (2026-12-08). Tags are DOM, so share pictures stay clean.
 4. A tap on a goal chip highlights its places (walk: start and end; boat: spring and jetty; houses: the home) and states the rule behind it (for example "Houses count when their sides touch.").
 5. The result card and hints float above the tray and never move the board. The tray is one row.
 6. First-run coach (once per device): "Tap Water, then the meadow next to the spring." with Water pulsing, then "Build freely. Bring to life tests your diorama, as often as you like." until the first run.
-7. When a walker is stopped by masonry, Bring to life ends by lighting that wall (amber pulse and ring) and saying "A wall stops Mira. The pickaxe can open it." Rivers and houses name nothing (`walkBlockers` in `engine.ts`).
+7. When a walker is stopped by masonry, Bring to life ends by lighting that wall (amber pulse and ring) and saying "A wall stops Barb. The pickaxe can open it." Rivers and houses name nothing (`walkBlockers` in `engine.ts`).
 
-The spring now looks like plain water (a channel that is always full, the same water as placed tiles); the name tag still says "Spring". Not done: a larger board on phones (the board already fills the screen width).
+The spring now looks like plain water (a channel that is always full, the same water as placed tiles); it has no name tag on screen. Not done: a larger board on phones (the board already fills the screen width).
 
 ## Paper Prototype
 

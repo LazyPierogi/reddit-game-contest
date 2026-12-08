@@ -151,7 +151,7 @@ diorama.onTick(() => {
 
 const hex = (c: number) => '#' + c.toString(16).padStart(6, '0');
 const whoHex = (who: string | null) =>
-  hex(who === 'Bram' ? PALETTE.bram : PALETTE.mira);
+  hex(who === 'Mario' ? PALETTE.mario : PALETTE.barb);
 
 /** Name tags over the scene's fixed pieces, so every goal names something visible. */
 function buildLabels(board: Board): void {
@@ -171,14 +171,6 @@ function buildLabels(board: Board): void {
           text = cell.who ?? 'Home';
           dot = whoHex(cell.who);
           height = 1.05;
-          break;
-        case 'spring':
-          text = 'Spring';
-          height = 0.45;
-          break;
-        case 'jetty':
-          text = 'Jetty';
-          height = 0.8;
           break;
         case 'millA':
           text = cell.who ? `${cell.who}’s mill` : 'Mill';
@@ -212,10 +204,10 @@ const GOAL_RULE: Record<Goal['type'], string> = {
   mill: 'A mill turns when it touches flowing water.',
   walk: 'People walk on meadow, across bridges, and through carved gates. Water, stone and buildings stop them.',
   houses:
-    "Houses count when their sides touch. Bram's and Mira's homes count too.",
+    "Houses count when their sides touch. Mario's and Barb's homes count too.",
   forest: 'Trees count when their sides touch.',
   riverside:
-    "A house is on the riverbank when it touches flowing water. Bram's and Mira's homes count too.",
+    "A house is on the riverbank when it touches flowing water. Mario's and Barb's homes count too.",
 };
 
 function goalCells(g: Goal): number[] {

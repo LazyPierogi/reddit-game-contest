@@ -41,8 +41,8 @@ export const PALETTE = {
   ink: 0x2b2420,
   gold: 0xf0bd4c,
   sail: 0xfaf3e6,
-  bram: 0x4f70a6,
-  mira: 0xd18a3a,
+  mario: 0x4f70a6,
+  barb: 0xd18a3a,
   highlight: 0xfff8e8,
   flag: 0xf2a33a,
   // Landscape: fixed pieces that change what a cell allows. Never cracked.

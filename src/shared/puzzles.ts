@@ -33,27 +33,27 @@ const rocks = (...cells: string[]) =>
 
 export const PUZZLES: readonly Puzzle[] = [
   {
-    // Trick: water arch through the town wall; the river bends so Mira keeps her side.
+    // Trick: water arch through the town wall; the river bends so Barb keeps her side.
     id: 1,
-    title: "Mira's mill runs dry",
+    title: "Barb's mill runs dry",
     difficulty: 'Easy',
     scene:
-      'The old town wall cut off Mira’s mill from the spring. Bring the water back.',
+      'The old town wall cut off Barb’s mill from the spring. Bring the water back.',
     size: 5,
     anchors: [
       { kind: 'spring', cell: 'A3' },
-      { kind: 'millA', cell: 'E2', who: 'Mira' },
-      { kind: 'home', cell: 'A5', who: 'Mira' },
+      { kind: 'millA', cell: 'E2', who: 'Barb' },
+      { kind: 'home', cell: 'A5', who: 'Barb' },
     ],
     start: walls('C1', 'C2', 'C3', 'C4', 'C5'),
     set: { water: 4, house: 2, tree: 3, pickaxe: 2 },
-    main: { type: 'mill', text: "Mira's mill turns" },
+    main: { type: 'mill', text: "Barb's mill turns" },
     stars: [
       {
         type: 'walk',
         from: 'A5',
         to: 'E2',
-        text: 'Mira walks from her house to her mill',
+        text: 'Barb walks from her house to her mill',
       },
       { type: 'forest', n: 3, text: 'A forest of 3 trees grows' },
       { type: 'riverside', n: 2, text: 'Two houses stand on the riverbank' },
@@ -61,7 +61,7 @@ export const PUZZLES: readonly Puzzle[] = [
     hint: { tool: 'pickaxe', text: 'Water can run under a wall.' },
   },
   {
-    // Trick: the bridge stands at Bram's door, over a straight river; the
+    // Trick: the bridge stands at Mario's door, over a straight river; the
     // houses leave the mill a place by the water.
     id: 2,
     title: 'Bread behind the wall',
@@ -72,7 +72,7 @@ export const PUZZLES: readonly Puzzle[] = [
     anchors: [
       { kind: 'spring', cell: 'A1' },
       { kind: 'jetty', cell: 'B5' },
-      { kind: 'home', cell: 'A3', who: 'Bram' },
+      { kind: 'home', cell: 'A3', who: 'Mario' },
       { kind: 'bakery', cell: 'E3' },
     ],
     start: walls('C1', 'C2', 'C3', 'C4', 'C5'),
@@ -81,7 +81,7 @@ export const PUZZLES: readonly Puzzle[] = [
       type: 'walk',
       from: 'A3',
       to: 'E3',
-      text: 'Bram walks from his house to the bakery',
+      text: 'Mario walks from his house to the bakery',
     },
     stars: [
       { type: 'boat', text: 'The boat reaches the jetty' },
@@ -89,14 +89,14 @@ export const PUZZLES: readonly Puzzle[] = [
         type: 'houses',
         home: 'A3',
         n: 3,
-        text: "Three houses stand together, Bram's included",
+        text: "Three houses stand together, Mario's included",
       },
       { type: 'mill', text: 'A mill turns' },
     ],
     hint: { tool: 'mill', text: 'A mill turns wherever it touches the river.' },
   },
   {
-    // Trick: the river bends around Bram's row, so his street is the riverbank.
+    // Trick: the river bends around Mario's row, so his street is the riverbank.
     // Two bushes shut the river out of the west edge and the south, which
     // leaves 3 plans: along row B, down column 2 then along row D, or round
     // by the north edge.
@@ -104,13 +104,13 @@ export const PUZZLES: readonly Puzzle[] = [
     title: 'Houses by the water',
     difficulty: 'Medium',
     scene:
-      'Bram’s neighbours want to live by the river, and Mira still needs her bread.',
+      'Mario’s neighbours want to live by the river, and Barb still needs her bread.',
     size: 5,
     anchors: [
       { kind: 'spring', cell: 'A1' },
       { kind: 'jetty', cell: 'E5' },
-      { kind: 'home', cell: 'C3', who: 'Bram' },
-      { kind: 'home', cell: 'A5', who: 'Mira' },
+      { kind: 'home', cell: 'C3', who: 'Mario' },
+      { kind: 'home', cell: 'A5', who: 'Barb' },
       { kind: 'bakery', cell: 'E1' },
     ],
     start: bushes('C1', 'E3'),
@@ -127,30 +127,30 @@ export const PUZZLES: readonly Puzzle[] = [
         type: 'walk',
         from: 'A5',
         to: 'E1',
-        text: 'Mira walks from her house to the bakery',
+        text: 'Barb walks from her house to the bakery',
       },
       {
         type: 'houses',
         home: 'C3',
         n: 3,
-        text: "Three houses stand together, Bram's included",
+        text: "Three houses stand together, Mario's included",
       },
     ],
     hint: { tool: 'water', text: 'A river can bend around a village.' },
   },
   {
-    // Trick: the granary is Bram's archway; the river passes the hedge under
+    // Trick: the granary is Mario's archway; the river passes the hedge under
     // the wall, and the bridge lands at the bakery door.
     id: 4,
     title: 'The old granary',
     difficulty: 'Medium',
     scene:
-      'An old granary stands in the hedge. Bram needs bread, and the boat needs a way through.',
+      'An old granary stands in the hedge. Mario needs bread, and the boat needs a way through.',
     size: 5,
     anchors: [
       { kind: 'spring', cell: 'A1' },
       { kind: 'jetty', cell: 'E5' },
-      { kind: 'home', cell: 'C1', who: 'Bram' },
+      { kind: 'home', cell: 'C1', who: 'Mario' },
       { kind: 'bakery', cell: 'C5' },
     ],
     start: [
@@ -163,7 +163,7 @@ export const PUZZLES: readonly Puzzle[] = [
       type: 'walk',
       from: 'C1',
       to: 'C5',
-      text: 'Bram walks from his house to the bakery',
+      text: 'Mario walks from his house to the bakery',
     },
     stars: [
       { type: 'boat', text: 'The boat reaches the jetty' },
@@ -171,7 +171,7 @@ export const PUZZLES: readonly Puzzle[] = [
         type: 'houses',
         home: 'C1',
         n: 3,
-        text: "Three houses stand together, Bram's included",
+        text: "Three houses stand together, Mario's included",
       },
       { type: 'mill', text: 'A mill turns' },
     ],
@@ -186,14 +186,14 @@ export const PUZZLES: readonly Puzzle[] = [
     title: 'Two errands',
     difficulty: 'Medium',
     scene:
-      'Bram goes to the bakery and Mira to the old oak, but the village has only one bridge.',
+      'Mario goes to the bakery and Barb to the old oak, but the village has only one bridge.',
     size: 5,
     anchors: [
       { kind: 'spring', cell: 'A3' },
       { kind: 'jetty', cell: 'E4' },
-      { kind: 'home', cell: 'B1', who: 'Bram' },
+      { kind: 'home', cell: 'B1', who: 'Mario' },
       { kind: 'bakery', cell: 'B5' },
-      { kind: 'home', cell: 'D5', who: 'Mira' },
+      { kind: 'home', cell: 'D5', who: 'Barb' },
       { kind: 'oak', cell: 'D2' },
     ],
     start: walls('C2', 'C3', 'C5'),
@@ -204,37 +204,37 @@ export const PUZZLES: readonly Puzzle[] = [
         type: 'walk',
         from: 'B1',
         to: 'B5',
-        text: 'Bram walks from his house to the bakery',
+        text: 'Mario walks from his house to the bakery',
       },
       {
         type: 'walk',
         from: 'D5',
         to: 'D2',
-        text: 'Mira walks from her house to the old oak',
+        text: 'Barb walks from her house to the old oak',
       },
       {
         type: 'houses',
         home: 'B1',
         n: 3,
-        text: "Three houses stand together, Bram's included",
+        text: "Three houses stand together, Mario's included",
       },
     ],
     hint: { tool: 'pickaxe', text: 'Two people can share one bridge.' },
   },
   {
     // Trick: the river passes the wall beside the spring, not through the
-    // gatehouse, so Mira's corner stays free for houses. A bush in D1 closes
+    // gatehouse, so Barb's corner stays free for houses. A bush in D1 closes
     // the river's way round the west edge: 3 plans.
     id: 6,
     title: 'The old gatehouse',
     difficulty: 'Medium',
     scene:
-      'Mira’s mill stands behind the town wall with its old gatehouse. Bring the water to it.',
+      'Barb’s mill stands behind the town wall with its old gatehouse. Bring the water to it.',
     size: 5,
     anchors: [
       { kind: 'spring', cell: 'A1' },
-      { kind: 'millA', cell: 'E4', who: 'Mira' },
-      { kind: 'home', cell: 'A5', who: 'Mira' },
+      { kind: 'millA', cell: 'E4', who: 'Barb' },
+      { kind: 'home', cell: 'A5', who: 'Barb' },
       { kind: 'bakery', cell: 'E1' },
     ],
     start: [
@@ -243,19 +243,19 @@ export const PUZZLES: readonly Puzzle[] = [
       ...bushes('D1'),
     ],
     set: { water: 6, bridge: 1, house: 2, tree: 3, pickaxe: 2 },
-    main: { type: 'mill', text: "Mira's mill turns" },
+    main: { type: 'mill', text: "Barb's mill turns" },
     stars: [
       {
         type: 'walk',
         from: 'A5',
         to: 'E1',
-        text: 'Mira walks from her house to the bakery',
+        text: 'Barb walks from her house to the bakery',
       },
       {
         type: 'houses',
         home: 'A5',
         n: 3,
-        text: "Three houses stand together, Mira's included",
+        text: "Three houses stand together, Barb's included",
       },
       { type: 'forest', n: 3, text: 'A forest of 3 trees grows' },
     ],
@@ -263,20 +263,20 @@ export const PUZZLES: readonly Puzzle[] = [
   },
   {
     // Trick: only three parts of the old wall still stand. One is the arch for
-    // the river, one the gate for Bram, and the bridge stands where he crosses
+    // the river, one the gate for Mario, and the bridge stands where he crosses
     // the river: by the granary side (gate D4, bridge E4) or round the orchard
-    // (gate D1, bridge by the spring). Bram's neighbours must leave him a way
+    // (gate D1, bridge by the spring). Mario's neighbours must leave him a way
     // out. The orchard (bushes) and the fallen wall (boulders) leave 2 plans.
     id: 7,
     title: 'Behind the wall',
     difficulty: 'Hard',
     scene:
-      'Market day. Part of the old wall has fallen in. The boat must reach the jetty, and Bram must reach the bakery.',
+      'Market day. Part of the old wall has fallen in. The boat must reach the jetty, and Mario must reach the bakery.',
     size: 6,
     anchors: [
       { kind: 'spring', cell: 'A2' },
       { kind: 'jetty', cell: 'F5' },
-      { kind: 'home', cell: 'A5', who: 'Bram' },
+      { kind: 'home', cell: 'A5', who: 'Mario' },
       { kind: 'bakery', cell: 'F2' },
     ],
     start: [
@@ -292,13 +292,13 @@ export const PUZZLES: readonly Puzzle[] = [
         type: 'walk',
         from: 'A5',
         to: 'F2',
-        text: 'Bram walks from his house to the bakery',
+        text: 'Mario walks from his house to the bakery',
       },
       {
         type: 'houses',
         home: 'A5',
         n: 4,
-        text: "Four houses stand together, Bram's included",
+        text: "Four houses stand together, Mario's included",
       },
       { type: 'mill', text: 'A mill turns' },
     ],
@@ -308,20 +308,20 @@ export const PUZZLES: readonly Puzzle[] = [
     },
   },
   {
-    // Trick: the river runs through the village, along Mira's row of houses,
+    // Trick: the river runs through the village, along Barb's row of houses,
     // instead of around it. The orchard (bushes in row C) shuts the river out
     // of the middle of the village, so it enters from the north bank and turns
-    // down column 5 (2 plans: bridge by Mira's end, or by the jetty).
+    // down column 5 (2 plans: bridge by Barb's end, or by the jetty).
     id: 8,
     title: 'Lantern night',
     difficulty: 'Hard',
     scene:
-      'Tonight is the lantern festival. Mira carries lanterns to the bakery, and the river boat brings more.',
+      'Tonight is the lantern festival. Barb carries lanterns to the bakery, and the river boat brings more.',
     size: 6,
     anchors: [
       { kind: 'spring', cell: 'A1' },
       { kind: 'jetty', cell: 'F6' },
-      { kind: 'home', cell: 'A6', who: 'Mira' },
+      { kind: 'home', cell: 'A6', who: 'Barb' },
       { kind: 'bakery', cell: 'F1' },
     ],
     start: [
@@ -335,7 +335,7 @@ export const PUZZLES: readonly Puzzle[] = [
       type: 'walk',
       from: 'A6',
       to: 'F1',
-      text: 'Mira walks from her house to the bakery',
+      text: 'Barb walks from her house to the bakery',
     },
     stars: [
       { type: 'boat', text: 'The lantern boat reaches the jetty' },
@@ -343,7 +343,7 @@ export const PUZZLES: readonly Puzzle[] = [
         type: 'houses',
         home: 'A6',
         n: 4,
-        text: "Four houses stand together, Mira's included",
+        text: "Four houses stand together, Barb's included",
       },
       { type: 'riverside', n: 3, text: 'Three houses stand on the riverbank' },
     ],

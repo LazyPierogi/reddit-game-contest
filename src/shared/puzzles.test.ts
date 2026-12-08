@@ -39,7 +39,7 @@ type Plan = { place: Partial<Record<PlaceKind, string[]>>; pickaxe?: string[] };
 
 /** The obvious plan per puzzle: it misses exactly the star the trick earns. */
 const TRAPS: Record<number, Plan> = {
-  // River straight down: it cuts Mira off from her mill.
+  // River straight down: it cuts Barb off from her mill.
   1: {
     place: {
       water: ['B3', 'C3', 'D3', 'E3'],
@@ -48,7 +48,7 @@ const TRAPS: Record<number, Plan> = {
     },
     pickaxe: ['C3', 'C5'],
   },
-  // Houses on both sides of Bram's door take the only places by the water.
+  // Houses on both sides of Mario's door take the only places by the water.
   2: {
     place: {
       water: ['B1', 'B2', 'B3', 'B4'],
@@ -58,7 +58,7 @@ const TRAPS: Record<number, Plan> = {
     },
     pickaxe: ['C3'],
   },
-  // River along row B: the bridge lands on a house, so Mira cannot cross.
+  // River along row B: the bridge lands on a house, so Barb cannot cross.
   3: {
     place: {
       water: ['B1', 'B2', 'B3', 'B4', 'B5', 'C5', 'D5'],
@@ -66,12 +66,12 @@ const TRAPS: Record<number, Plan> = {
       house: ['C2', 'D3'],
     },
   },
-  // The granary opens for Bram, and the river stays on his side of the hedge.
+  // The granary opens for Mario, and the river stays on his side of the hedge.
   4: {
     place: { water: ['B1', 'B2'], house: ['D1', 'E1'], mill: ['A2'] },
     pickaxe: ['C3'],
   },
-  // The bridge serves Bram; the wall keeps Mira away from it.
+  // The bridge serves Mario; the wall keeps Barb away from it.
   5: {
     place: {
       water: ['B3', 'C3', 'D3', 'E3'],
@@ -80,7 +80,7 @@ const TRAPS: Record<number, Plan> = {
     },
     pickaxe: ['C3'],
   },
-  // The river takes the gatehouse; Mira's houses box her in.
+  // The river takes the gatehouse; Barb's houses box her in.
   6: {
     place: {
       water: ['A2', 'A3', 'B3', 'C3', 'D3', 'E3'],
@@ -90,7 +90,7 @@ const TRAPS: Record<number, Plan> = {
     },
     pickaxe: ['C3', 'C2'],
   },
-  // Three houses around Bram close his doors: the town is built, but he is boxed in.
+  // Three houses around Mario close his doors: the town is built, but he is boxed in.
   7: {
     place: {
       water: ['B2', 'C2', 'D2', 'E2', 'E3', 'E4', 'E5'],

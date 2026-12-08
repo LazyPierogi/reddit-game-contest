@@ -1184,7 +1184,7 @@ export function pond(): THREE.Group {
 }
 
 export const whoColor = (who: string | null) =>
-  who === 'Bram' ? PALETTE.bram : PALETTE.mira;
+  who === 'Mario' ? PALETTE.mario : PALETTE.barb;
 
 // ---------------------------------------------------------------- bases
 

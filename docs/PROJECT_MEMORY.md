@@ -36,7 +36,7 @@
 - 2026-11-13: Live water flow is always visible; characters move only on Bring to life.
 - 2026-11-13: One graph rules engine evaluates all goal types. Board is 2.5D (cells x levels).
 - 2026-11-13: Grid: square logic, organic shapes through dual-grid rendering with rounded meshes (not an irregular Townscaper-style grid).
-- 2026-11-13: Story: one-sentence daily micro-scene with a small recurring cast (Bram the fisherman, Mira the miller).
+- 2026-11-13: Story: one-sentence daily micro-scene with a small recurring cast (Mario the fisherman, Barb the miller).
 - 2026-11-13: Art direction (first bet): clay look, strict limited palette, lighting by time of day. Polish is mandatory; without it the game reads as AI slop. Avoid pixel art, kawaii, blocky low poly. Fallbacks: paper, yarn. Palette references: Townscaper, Neon White. Superseded 2026-12-07 by the approved render target.
 - 2026-12-07: Render target approved (Mario): [`docs/art/render-target.png`](art/render-target.png). It redefines the art direction (cozy, charming, organic, warm and bright, full-cell bases under every object); the clay-look bet is no longer binding. Rejected on the way: too clean or synthetic, too dark and muted, too crowded with orange earth. Spec: [GAME_DESIGN.md](GAME_DESIGN.md#art-direction).
 - 2026-12-07: Art pass toward the render target done in the browser pane (not committed, not checked on a phone): full-cell bases, warm palette and morning light, rebuilt props, procedural textures, 45 degree camera, thicker slab. Detail and comparison sheets: [GAME_DESIGN.md](GAME_DESIGN.md#art-direction). Inline stills in `src/client/stills/` still show the old look.
