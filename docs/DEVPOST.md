@@ -4,7 +4,7 @@ Clayhaven
 
 ## Elevator pitch (max 200 characters)
 
-A tiny clay village and one hand-made puzzle a day. Build with a few counted pieces, press Bring to life, and find the small trick that earns the third star.
+A tiny charming clay village and one puzzle a day. Build with a few counted pieces, press Bring to life, and find the small trick that earns the third star.
 
 ## About the project
 

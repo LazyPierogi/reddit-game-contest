@@ -51,6 +51,7 @@ const REFUSAL_TEXT: Record<Refusal, string> = {
   'needs-meadow': 'That goes on meadow',
   'needs-water': 'Bridges go on water',
   'needs-banks': 'A bridge needs land on both sides of the river',
+  'jetty-bank': 'Nobody walks on the jetty, so a bridge can’t end there',
   'dry-ground': 'Bare rock: no river can run here',
   'no-building': 'The reeds stay wild: nothing is built here',
   'not-masonry': 'The pickaxe only carves stone',
@@ -179,7 +180,11 @@ function markOverlaysDirty(): void {
 }
 
 diorama.onTick(() => {
-  if (!overlayDirty && diorama.cameraVersion === lastCamVersion && bubbles.length === 0) {
+  if (
+    !overlayDirty &&
+    diorama.cameraVersion === lastCamVersion &&
+    bubbles.length === 0
+  ) {
     return;
   }
   lastCamVersion = diorama.cameraVersion;
@@ -824,7 +829,9 @@ ui.canvas.addEventListener('pointermove', (e) => {
   if (!drag || e.pointerId !== drag.id) return;
   const now = performance.now();
   if (!drag.dragging) {
-    if (Math.hypot(e.clientX - drag.x0, e.clientY - drag.y0) < DRAG_THRESHOLD_PX)
+    if (
+      Math.hypot(e.clientX - drag.x0, e.clientY - drag.y0) < DRAG_THRESHOLD_PX
+    )
       return;
     drag.dragging = true;
     ui.canvas.classList.add('grabbing');
@@ -859,7 +866,9 @@ function endDrag(e: PointerEvent, allowTap: boolean): void {
   }
   const now = performance.now();
   if (cur.dragging) {
-    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const reduced = window.matchMedia(
+      '(prefers-reduced-motion: reduce)'
+    ).matches;
     const coastVel = reduced || now - cur.t > 90 ? 0 : cur.vel;
     diorama.flingOrbit(coastVel, refreshIdleAfterOrbit);
     return;
@@ -886,7 +895,10 @@ async function turn(dir: 1 | -1): Promise<void> {
 }
 
 window.addEventListener('keydown', (e) => {
-  if (e.target instanceof HTMLButtonElement || e.target instanceof HTMLInputElement)
+  if (
+    e.target instanceof HTMLButtonElement ||
+    e.target instanceof HTMLInputElement
+  )
     return;
   if (e.key === 'ArrowLeft') void turn(1);
   else if (e.key === 'ArrowRight') void turn(-1);

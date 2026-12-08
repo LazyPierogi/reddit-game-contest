@@ -297,8 +297,14 @@ describe('bridges span the river', () => {
     const s = river(['B2', 'C2', 'C3', 'C4', 'D4']);
     assert.equal(bridgeSpan(s.board, at('C3')), 'col');
     assert.equal(bridge(s, 'C3'), null);
-    assert.equal(bridgeSpan(s.board, at('D4')), 'row'); // river end: water above only
-    assert.equal(bridge(s, 'D4'), null);
+    assert.equal(bridgeSpan(s.board, at('D4'), true), 'row'); // river end: water above only
+  });
+
+  it('never ends on the jetty, and says so', () => {
+    const s = river(['B2', 'C2', 'C3', 'C4', 'D4']);
+    // D4 is a river end, but one of its banks is the jetty.
+    assert.equal(bridgeSpan(s.board, at('D4')), null);
+    assert.equal(bridge(s, 'D4'), 'jetty-bank');
   });
 
   it('is refused on a bend, at the board edge, and on a lone puddle', () => {

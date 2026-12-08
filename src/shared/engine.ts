@@ -81,6 +81,7 @@ export type Refusal =
   | 'needs-meadow'
   | 'needs-water'
   | 'needs-banks'
+  | 'jetty-bank'
   | 'dry-ground'
   | 'no-building'
   | 'not-masonry'
@@ -156,9 +157,15 @@ export function findStruct(
  * nothing. A bridge spans the river: on one axis both neighbours are land (in
  * the board, not water, not the spring), and on the other axis at least one
  * neighbour is river (water or the spring). So it fits a straight stretch or
- * the end of a river, never a bend, the board edge, or a lone puddle.
+ * the end of a river, never a bend, the board edge, or a lone puddle. The
+ * jetty is not a bank: nobody walks on it (Mario, 2026-12-08). `jettyIsLand`
+ * only lets the move check tell that case apart.
  */
-export function bridgeSpan(board: Board, i: number): Span | null {
+export function bridgeSpan(
+  board: Board,
+  i: number,
+  jettyIsLand = false
+): Span | null {
   const n = board.size;
   const r = Math.floor(i / n);
   const c = i % n;
@@ -167,7 +174,10 @@ export function bridgeSpan(board: Board, i: number): Span | null {
       ? board.cells[rr * n + cc]
       : undefined;
   const land = (x: Cell | undefined) =>
-    x !== undefined && x.base === 'meadow' && x.struct !== 'spring';
+    x !== undefined &&
+    x.base === 'meadow' &&
+    x.struct !== 'spring' &&
+    (jettyIsLand || x.struct !== 'jetty');
   const river = (x: Cell | undefined) =>
     x !== undefined && (x.base === 'water' || x.struct === 'spring');
   const up = at(r - 1, c);
@@ -246,7 +256,10 @@ export function check(
       if (cell.struct !== null) return isAnchor ? 'anchor' : 'occupied';
       if (cell.base !== 'water') return 'needs-water';
       if (cell.ground === 'reeds') return 'no-building';
-      return bridgeSpan(board, action.cell) ? null : 'needs-banks';
+      if (bridgeSpan(board, action.cell)) return null;
+      return bridgeSpan(board, action.cell, true)
+        ? 'jetty-bank'
+        : 'needs-banks';
     case 'wall':
     case 'block':
       if (cell.struct !== null) return isAnchor ? 'anchor' : 'occupied';
