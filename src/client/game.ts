@@ -816,6 +816,7 @@ async function live(): Promise<void> {
   if (busy) return;
   busy = true;
   livedActions = JSON.stringify(actions);
+  selectTool(null);
   lifeTip(false);
   stopCelebration();
   setNote(false);
@@ -1062,6 +1063,7 @@ function endDrag(e: PointerEvent, allowTap: boolean): void {
   if (allowTap && now - cur.t0 < 700) {
     const cell = diorama.cellAt(e.clientX, e.clientY);
     if (cell !== null) tapCell(cell);
+    else if (!busy) selectTool(null); // a tap beside the diorama puts the piece down
   }
 }
 
