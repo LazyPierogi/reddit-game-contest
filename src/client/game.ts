@@ -391,7 +391,7 @@ function coach(text: string | null): void {
 function lifeTip(show: boolean): void {
   clearTimeout(tipTimer);
   ui.lifeTip.hidden = !show;
-  tapDemo(show);
+  tapDemo(show ? ui.life : null);
 }
 
 /**
@@ -401,15 +401,19 @@ function lifeTip(show: boolean): void {
  */
 const TAP_DEMO_MS = 2600;
 let tapAnim: Animation | null = null;
+/** What the hand points at now, so a resize can aim it again. */
+let tapAim: { el: HTMLElement; loop: boolean } | null = null;
 
-function tapDemo(show: boolean): void {
+/** Glides the hand from the board to `el`. Hidden when `el` is null. */
+function tapDemo(el: HTMLElement | null, loop = true): void {
   tapAnim?.cancel();
   tapAnim = null;
+  tapAim = el ? { el, loop } : null;
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  ui.tapHand.hidden = !show || reduced;
-  if (ui.tapHand.hidden) return;
+  ui.tapHand.hidden = !el || reduced;
+  if (!el || ui.tapHand.hidden) return;
   const from = diorama.boardCenterOnScreen();
-  const r = ui.life.getBoundingClientRect();
+  const r = el.getBoundingClientRect();
   const to = { x: r.left + r.width / 2, y: r.top + r.height / 2 };
   const at = (p: { x: number; y: number }, s = 1) =>
     `translate(${p.x}px, ${p.y}px) scale(${s})`;
@@ -423,12 +427,25 @@ function tapDemo(show: boolean): void {
       { offset: 0.82, opacity: 0, transform: at(to) },
       { offset: 1, opacity: 0, transform: at(to) },
     ],
-    { duration: TAP_DEMO_MS, iterations: Infinity }
+    { duration: TAP_DEMO_MS, iterations: loop ? Infinity : 1 }
   );
+  if (!loop) {
+    const anim = tapAnim;
+    anim.onfinish = () => {
+      if (tapAnim !== anim) return;
+      // Back to the Bring to life demo when its tip is still up.
+      tapDemo(ui.lifeTip.hidden ? null : ui.life);
+    };
+  }
+}
+
+/** "Pick a piece below": the hand shows where the tray is (playtest 2026-12-09). */
+function pointAtTray(): void {
+  tapDemo(ui.tray, false);
 }
 
 window.addEventListener('resize', () => {
-  if (tapAnim) tapDemo(true);
+  if (tapAim) tapDemo(tapAim.el, tapAim.loop);
 });
 
 function armLifeTip(): void {
@@ -695,6 +712,8 @@ function renderTray(): void {
 function selectTool(next: Tool | null): void {
   if (next) setNote(false);
   tool = next && remaining(puzzle, state, next) > 0 ? next : null;
+  if (tool && tapAim?.el === ui.tray)
+    tapDemo(ui.lifeTip.hidden ? null : ui.life);
   if (tool && tool === nudgeTool && coachStep === 'done') {
     nudgeTool = null; // the hint did its job
     coach(null);
@@ -785,7 +804,8 @@ function tapCell(cell: number, takeBack = true): void {
       diorama.bounce(cell);
       return;
     }
-    toast('Pick a piece below');
+    toast('Pick a piece below', TAP_DEMO_MS);
+    pointAtTray();
     return;
   }
   const action: Action =
