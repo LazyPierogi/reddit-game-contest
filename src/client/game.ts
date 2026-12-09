@@ -31,6 +31,7 @@ import { perfHud, SPIKE_HUD } from './perf.ts';
 import { Diorama } from './scene/diorama.ts';
 import { bringToLife, placeIdle } from './scene/life.ts';
 import { PALETTE } from './scene/look.ts';
+import type { EditorController } from './editor/panel.ts';
 
 const TOOL_LABEL: Record<Tool, string> = {
   water: 'Water',
@@ -107,15 +108,18 @@ const wideLayout = () =>
     .getPropertyValue('--layout')
     .trim() === 'wide';
 
+let editor: EditorController | null = null;
+
 const diorama = new Diorama({
   canvas: ui.canvas,
   maxPixelRatio: 2,
   insets: () => {
     const top = ui.top.getBoundingClientRect();
     const bottom = window.innerHeight - ui.bottom.getBoundingClientRect().top;
+    const right = editor?.getRightInset() ?? 0;
     return wideLayout()
-      ? { top: 0, bottom, left: top.right }
-      : { top: top.bottom, bottom, soft: MESSAGE_LANE_PX };
+      ? { top: 0, bottom, left: top.right, right }
+      : { top: top.bottom, bottom, right, soft: MESSAGE_LANE_PX };
   },
 });
 const relayout = () => diorama.relayout();
@@ -678,7 +682,9 @@ function renderGoals(result: Result | null): void {
 }
 
 function renderTray(): void {
-  const tools = Object.keys(puzzle.set) as Tool[];
+  const tools = editor
+    ? editor.getTrayTools()
+    : (Object.keys(puzzle.set) as Tool[]);
   ui.tray.replaceChildren(
     ...tools.map((t) => {
       const b = document.createElement('button');
@@ -700,7 +706,7 @@ function renderTray(): void {
         selectTool(tool === t ? null : t);
       });
       b.addEventListener('pointerdown', (e) => startPieceDrag(e, t, b));
-      return b;
+      return editor ? editor.decorateTrayButton(t, b) : b;
     })
   );
   ui.undo.disabled = busy || actions.length === 0;
@@ -710,7 +716,10 @@ function renderTray(): void {
 }
 
 function selectTool(next: Tool | null): void {
-  if (next) setNote(false);
+  if (next) {
+    setNote(false);
+    if (editor?.isPainting()) editor.clearBrush();
+  }
   tool = next && remaining(puzzle, state, next) > 0 ? next : null;
   if (tool && tapAim?.el === ui.tray)
     tapDemo(ui.lifeTip.hidden ? null : ui.life);
@@ -795,6 +804,7 @@ function removeAt(cell: number): boolean {
 /** A drop never takes a piece back; only a tap on the board does. */
 function tapCell(cell: number, takeBack = true): void {
   if (busy) return;
+  if (editor?.handleBoardTap(cell)) return;
   if (!tool) {
     if (removeAt(cell)) return;
     // Fixed pieces name themselves; reeds and bushes just hop.
@@ -1131,6 +1141,13 @@ async function start(): Promise<void> {
   const data = await init();
   dayKey = data.dayKey;
   puzzle = puzzleForDay(dayKey);
+  if (import.meta.env.VITE_LOCAL_EDITOR === '1') {
+    const askedId = Number(
+      new URLSearchParams(window.location.search).get('puzzle')
+    );
+    const matched = PUZZLES.find((p) => p.id === askedId);
+    if (matched) puzzle = matched;
+  }
   const restored = replay(puzzle, data.progress?.actions ?? []);
   actions = restored.invalidAt === null ? (data.progress?.actions ?? []) : [];
   state = replay(puzzle, actions).state;
@@ -1149,6 +1166,60 @@ async function start(): Promise<void> {
   advanceCoach('start');
   selectTool(null);
   diorama.relayout();
+
+  if (import.meta.env.VITE_LOCAL_EDITOR === '1') {
+    const { mountEditor } = await import('./editor/panel.ts');
+    const applyEditedPuzzle = (next: Puzzle, resetActions: boolean) => {
+      stopCelebration();
+      puzzle = next;
+      if (resetActions) {
+        actions = [];
+      } else {
+        const replayed = replay(puzzle, actions);
+        if (replayed.invalidAt !== null) {
+          actions = actions.slice(0, replayed.invalidAt);
+        }
+      }
+      state = replay(puzzle, actions).state;
+      ui.kicker.textContent = `Puzzle #${puzzle.id} · ${puzzle.difficulty}`;
+      ui.title.textContent = puzzle.title;
+      ui.sceneLine.textContent = puzzle.scene;
+      livedActions = '';
+      showResult(null);
+      diorama.sync(state.board);
+      diorama.settleWater();
+      buildLabels(state.board);
+      resetScene();
+      selectTool(tool);
+      diorama.relayout();
+    };
+
+    editor = mountEditor({
+      puzzles: PUZZLES,
+      getPuzzle: () => puzzle,
+      applyPuzzle: applyEditedPuzzle,
+      selectPuzzleById: (id) => {
+        const found = PUZZLES.find((p) => p.id === id);
+        if (found) {
+          const url = new URL(window.location.href);
+          url.searchParams.set('puzzle', String(id));
+          window.history.replaceState(null, '', url);
+          applyEditedPuzzle(found, true);
+        }
+      },
+      previewSolution: (solActions) => {
+        commit(solActions);
+        diorama.settleWater();
+      },
+      onBrushChange: (brush) => {
+        if (brush) selectTool(null);
+      },
+      onLayoutChange: relayout,
+      notify: (text) => toast(text, 2200),
+    });
+    renderTray();
+    diorama.relayout();
+  }
 }
 
 void start();

@@ -30,6 +30,13 @@ Project-specific collaboration feedback for the Reddit Daily Games Hackathon ent
 - In a live feedback round, Mario's reaction to the images outranks older art direction in the docs (for example "clay look"). Do not keep pulling the image back toward a documented style he is now redefining.
 - Take relayed feedback at its word. Do not add interpretations that it does not state (the occupancy note asked only for a distinct full-cell base; "rock as a path" was invented).
 
+## 2026-12-09 - Solver limits are a compass, not a cage (living experiment)
+
+- Pre-playtest limits (`2–3` plans, `10–50` layouts, zero slack) are a baseline compass, not a hard rejection rule. Hands-on playtesting in `npm run local` outranks them.
+- Intentional slack is welcome when it improves fun and visual charm without breaking the 2-star trap: **breathing slack** (e.g. `+1 water` for expressive river bends) and **flourish pieces** (e.g. `tree: 1` not required by any goal, serving Creativity → Design/Construction). Prefer soft terrain (`reeds`, `rock`) over extra hard blockers.
+- Reference skill: `.agents/skills/puzzle-design/SKILL.md`.
+- Why: Mario's hands-on edit of puzzle #2 (`+1 water`, `tree: 1`, reeds replacing a bush → 8 plans, 48 layouts) made the puzzle ~5× more fun and visually richer while 3 stars still required real thought.
+
 ## 2026-12-07 - Puzzles are measured in plans and layouts, not raw solutions
 
 - When building or changing a daily puzzle, run `openness` from the solver and report both numbers with the puzzle. Standard: 2 to 3 plans and 10 to 50 layouts. A plan is a way to solve the structure (river, carved stone, bridges); houses, trees and mills do not count. Reject outside the standard and build a new puzzle instead of tuning a bad one.

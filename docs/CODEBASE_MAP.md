@@ -28,6 +28,8 @@ Open Reddit's Devvit docs (https://developers.reddit.com/docs) when touching Int
 | Client and server data shapes, action validation | `src/shared/api.ts` | `npm run test:types` |
 | 3D scene (camera, terrain, water, props, bakery, wall, flora, boulder, tree, cast, studio pipeline, static batching, celebration, picking, capture) | `src/client/scene/` (`diorama.ts` owns the scene; `batch.ts` owns static board merging, instanced contact shadows & GPU disposal; `studio.ts` + `studio-shaders.ts` own procedural softbox IBL, cached static-backdrop + live 60 fps water overlay, warm clay GTAO, micro-cavity & tilt-shift composite; `celebration.ts` + `celebration-fx.ts` own victory choreography & pooled instanced FX; `terrain.ts`, `water.ts`, `props.ts`, `bakery.ts`, `wall.ts`, `flora.ts`, `boulder.ts`, `tree.ts`, `cast.ts`, `cast-mario.ts`, `cast-barb.ts`, `surfaces.ts`, `life.ts`; look values in `look.ts`) | Static build in the browser pane at 375x812; phone check in playtest |
 | Expanded game UI and input (name tags, goal chips, icon tray, first-run coach, daily hint, floating result) | `src/client/game.html`, `game.css`, `game.ts`, `icons.ts` | Browser pane at 375x812 and desktop; Reddit app in playtest |
+| Local puzzle editor (`npm run local` only, never bundled in `vite build`): map element palette, editable resource counters on tray, live solver check (`/__editor/check`), and save to `puzzles.ts` (`/__editor/save`) | `src/client/editor/` (`model.ts`, `panel.ts`, `editor.css`), `tools/local-editor-plugin.mjs`, `tools/puzzles-serializer.mjs`, `vite.local.config.mjs` | `npm run local` in browser; `npm run test:types`, `npm run lint`, `npm run build` |
+| Puzzle design skill (living-experiment rules, breathing slack, flourish pieces, soft terrain, editor workflow) | `.agents/skills/puzzle-design/SKILL.md` | Used when creating or tuning puzzles in `src/shared/puzzles.ts` |
 | Inline feed view | `src/client/splash.html`, `splash.css`, `splash.ts` (small entry; three.js loads by dynamic import) | Browser pane at 375x512; feed scroll and load time in playtest |
 | Inline stills (pre-rendered start boards) | `src/client/stills/puzzle-N.webp`, mapped in `src/client/stills.ts`; made by `Diorama.capture('still')` | Regenerate after any visual or puzzle change (see below); compare still and live scene at 375x512 |
 | Client networking and local fallback (local preview only: `?day=YYYY-MM-DD` picks the day) | `src/client/net.ts` | Browser pane (local fallback); Redis round trip in playtest |
@@ -41,6 +43,15 @@ Open Reddit's Devvit docs (https://developers.reddit.com/docs) when touching Int
 | Game design spec | `docs/GAME_DESIGN.md` | Read-through against decisions in `docs/PROJECT_MEMORY.md` |
 | Art direction target | `docs/art/render-target.png` (generated with Codex, reference only, not shipped); decision in `docs/PROJECT_MEMORY.md` | Side-by-side screenshot of the game against the target |
 | Reference rules engine and paper puzzles | `docs/prototype/paper_kit.py` (reference only; `src/shared/engine.ts` is the owner for the game) | `python3 docs/prototype/paper_kit.py` checks every solution and trap (old masonry rule: people walked over carved blocks; outdated since 2026-12-04) |
+
+## Local Puzzle Editor
+
+`npm run local` runs `vite --config vite.local.config.mjs` with `tools/local-editor-plugin.mjs`, which sets `import.meta.env.VITE_LOCAL_EDITOR = '1'` and mounts two dev-only endpoints:
+
+- `POST /__editor/check`: runs `src/shared/solver.ts` (`openness`, `slack`, `solve`) on the draft puzzle in Node and returns rule-compliance results plus a sample 3-star action list.
+- `POST /__editor/save`: validates the draft via `startBoard()` and replaces only that puzzle's entry in `src/shared/puzzles.ts` via `tools/puzzles-serializer.mjs`.
+
+Use `?puzzle=N` to open a specific puzzle id directly, and `NO_OPEN=1 npm run local` to start the dev server without opening a browser tab. Production `vite build` (`vite.config.ts`) does not set `VITE_LOCAL_EDITOR`, so the editor and solver are tree-shaken out of the shipped bundle.
 
 ## Inline Stills
 

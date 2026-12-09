@@ -71,8 +71,7 @@ export const PUZZLES: readonly Puzzle[] = [
     id: 2,
     title: 'Houses by the water',
     difficulty: 'Medium',
-    scene:
-      'Mario’s neighbours want to live by the river, and Barb still needs her bread.',
+    scene: 'Mario’s neighbours want to live by the river, and Barb still needs her bread.',
     size: 5,
     anchors: [
       { kind: 'spring', cell: 'A1' },
@@ -81,14 +80,10 @@ export const PUZZLES: readonly Puzzle[] = [
       { kind: 'home', cell: 'A5', who: 'Barb' },
       { kind: 'bakery', cell: 'E1' },
     ],
-    start: bushes('C1', 'E3'),
-    ground: [...reeds('D1'), ...rocks('E2')],
-    set: { water: 7, bridge: 1, house: 2 },
-    main: {
-      type: 'riverside',
-      n: 3,
-      text: 'Three houses stand on the riverbank',
-    },
+    start: bushes('C1'),
+    ground: [...reeds('C5', 'D1', 'D2'), ...rocks('E2')],
+    set: { water: 8, bridge: 1, house: 2, tree: 1 },
+    main: { type: 'riverside', n: 3, text: 'Three houses stand on the riverbank' },
     stars: [
       { type: 'boat', text: 'The boat reaches the jetty' },
       {
@@ -101,7 +96,7 @@ export const PUZZLES: readonly Puzzle[] = [
         type: 'houses',
         home: 'C3',
         n: 3,
-        text: "Three houses stand together, Mario's included",
+        text: 'Three houses stand together, Mario\'s included',
       },
     ],
     hint: { tool: 'water', text: 'A river can bend around a village.' },

@@ -15,6 +15,7 @@ import {
   type Action,
   type PlaceKind,
   type Puzzle,
+  type Tool,
 } from './engine.ts';
 import { PUZZLES, puzzleById } from './puzzles.ts';
 import { openness, slack, solve } from './solver.ts';
@@ -41,6 +42,23 @@ const PENDING_REDESIGN = new Set<number>([]);
  * layouts. Its 2 plans and its trick did not change, so it stays.
  */
 const LAYOUT_MAX_EXCEPTION: Record<number, number> = { 1: 100 };
+
+/**
+ * Agreed exceptions to the plans limit (Mario, 2026-12-09). #2 was playtested
+ * in the local editor with +1 water (breathing slack) and softer reeds terrain:
+ * 8 plans and 48 layouts keep 3 stars thoughtful while making the puzzle far
+ * more fun and expressive. See .agents/skills/puzzle-design/SKILL.md.
+ */
+const PLANS_MAX_EXCEPTION: Record<number, number> = { 2: 8 };
+
+/**
+ * Intentional slack per puzzle (Mario, 2026-12-09): breathing slack (extra
+ * shaping tile) or flourish pieces (non-goal decor like tree: 1) added for
+ * Creativity (Design/Construction) without weakening the 2-star trap.
+ */
+const INTENTIONAL_SLACK: Record<number, readonly Tool[]> = {
+  2: ['water', 'tree'],
+};
 
 type Plan = { place: Partial<Record<PlaceKind, string[]>>; pickaxe?: string[] };
 
@@ -148,19 +166,22 @@ describe('daily puzzles', () => {
         assert.ok(solve(p), 'solver finds main + three stars');
       });
 
-      it('has an exact daily set', () => {
-        assert.deepEqual(slack(p), []);
+      it('has no unintended slack in the daily set', () => {
+        const allowed = new Set(INTENTIONAL_SLACK[p.id] ?? []);
+        const unintended = slack(p).filter((t) => !allowed.has(t));
+        assert.deepEqual(unintended, []);
       });
 
-      it('is open enough: 2 to 3 plans, 10 to 50 layouts', () => {
+      it('is open enough (plans and layouts)', () => {
         // One layout past the limit is enough to know a puzzle is too loose.
-        const max = LAYOUT_MAX_EXCEPTION[p.id] ?? OPENNESS.layouts.max;
-        const { plans, layouts } = openness(p, max + 1);
+        const maxLayouts = LAYOUT_MAX_EXCEPTION[p.id] ?? OPENNESS.layouts.max;
+        const maxPlans = PLANS_MAX_EXCEPTION[p.id] ?? OPENNESS.plans.max;
+        const { plans, layouts } = openness(p, maxLayouts + 1);
         const inBand =
           plans >= OPENNESS.plans.min &&
-          plans <= OPENNESS.plans.max &&
+          plans <= maxPlans &&
           layouts >= OPENNESS.layouts.min &&
-          layouts <= max;
+          layouts <= maxLayouts;
         const seen = `${plans} plans, ${layouts} layouts`;
         if (PENDING_REDESIGN.has(p.id))
           assert.equal(
@@ -171,7 +192,7 @@ describe('daily puzzles', () => {
         else
           assert.ok(
             inBand,
-            `${seen}: need ${OPENNESS.plans.min} to ${OPENNESS.plans.max} plans and ${OPENNESS.layouts.min} to ${max} layouts`
+            `${seen}: need ${OPENNESS.plans.min} to ${maxPlans} plans and ${OPENNESS.layouts.min} to ${maxLayouts} layouts`
           );
       });
 
