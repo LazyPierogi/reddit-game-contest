@@ -25,7 +25,7 @@ My first playable build was technically solid, and I'll be completely honest: it
 
 So now every puzzle hides one small trick from the rules. The obvious plan gets you two stars. The third star needs the trick: water can run under the town wall through a carved arch, the old granary can be an archway for Mario or an arch for the river (never both), a bridge at the right door frees up the whole layout.
 
-The star goals also fight over the same pieces. A forest of three trees, two houses on the riverbank and a clear walk for Barb can't all have the cell they want, so every board turns into a small negotiation.
+The star goals also fight over the same pieces. Three trees growing side by side, two houses on the riverbank and a clear walk for Barb can't all have the cell they want, so every board turns into a small negotiation.
 
 Stuck after two tries? The game gives you the day's hint once and highlights the piece that matters.
 

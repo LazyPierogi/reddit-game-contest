@@ -209,7 +209,7 @@ PUZZLES = [
         "main": {"type": "mill", "text": "Barb's mill turns"},
         "stars": [
             {"type": "walk", "from": "A5", "to": "E2", "text": "Barb walks from her house to her mill"},
-            {"type": "forest", "n": 3, "text": "A forest of 3 trees grows"},
+            {"type": "forest", "n": 3, "text": "3 trees grow side by side"},
             {"type": "riverside", "n": 2, "text": "Two houses stand on the riverbank"},
         ],
         "solutions": [
