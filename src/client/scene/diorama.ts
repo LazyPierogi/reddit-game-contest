@@ -119,6 +119,9 @@ export class Diorama {
   private flowShown = new Float32Array(0);
   private flowTarget = new Float32Array(0);
   private flowStartAt = new Float64Array(0);
+  /** Mills next to water: their wheels turn only while the village is alive. */
+  private wetMills = new Set<number>();
+  private millsRunning = false;
   private spinning = new Set<number>();
   private highlight: THREE.InstancedMesh | null = null;
   private refusal: THREE.Mesh;
@@ -434,7 +437,7 @@ export class Diorama {
       }
       this.flowTarget[i] = next;
     }
-    this.spinning = new Set(
+    this.wetMills = new Set(
       board.cells.flatMap((c, i) =>
         (c.struct === 'mill' || c.struct === 'millA') &&
         neighbors(board.size, i).some((n) => dist.has(n))
@@ -442,10 +445,26 @@ export class Diorama {
           : []
       )
     );
+    this.updateSpinning();
+    this.markDirty();
+  }
+
+  /**
+   * Wheels are machines, not materials: they stand still while the player
+   * builds and turn only after Bring to life (playtest 2026-12-09).
+   */
+  setMillsRunning(on: boolean): void {
+    if (this.millsRunning === on) return;
+    this.millsRunning = on;
+    this.updateSpinning();
+    this.markDirty();
+  }
+
+  private updateSpinning(): void {
+    this.spinning = this.millsRunning ? new Set(this.wetMills) : new Set();
     this.props.forEach((entry, i) => {
       if (entry.foam) entry.foam.visible = this.spinning.has(i);
     });
-    this.markDirty();
   }
 
   /** Skips the fill animation (first load, previews). */

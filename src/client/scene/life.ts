@@ -309,6 +309,7 @@ export async function bringToLife(
   say: Say
 ): Promise<void> {
   d.actors.clear();
+  d.setMillsRunning(true);
   d.markDirty();
   const goals = [p.main, ...p.stars];
   if (goals.some((g) => g.type === 'boat')) await sailBoat(d, board, say);

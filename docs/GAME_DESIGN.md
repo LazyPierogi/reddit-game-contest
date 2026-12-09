@@ -125,7 +125,7 @@ Empty cells are plain meadow. Where two taken cells touch, even only at a corner
 ## Readability Rules (proposed)
 
 - **Water is always live.** It visibly flows from the spring through placed water tiles at all times, so the player always sees where the channel stops.
-- **Characters only move on Bring to life.** That keeps the payoff moment special.
+- **Characters and machines only move on Bring to life.** That keeps the payoff moment special. Materials show their state while the player builds (water flows), machines and characters do not (mill wheels stand still until the run). Playtest 2026-12-09: a wheel that turned in build mode made a player think the goal was met, and they never pressed Bring to life.
 - Carvable materials show a visible crack texture. Non-carvable ones never do.
 
 ## Pickaxe Rules
@@ -253,8 +253,10 @@ Built 2026-12-04 (checked in the browser pane at 375x812; phone check pending):
 3. Name tags over the fixed pieces: Mario and Barb (with their colour), the mill's owner, and the old oak when a goal names it. The spring and the jetty get no tag on screen (they took too much room); the goal texts still name them. The bakery carries a 3D rooftop bread loaf emblem instead of a text tag (2026-12-08). Tags are DOM, so share pictures stay clean.
 4. A tap on a goal chip highlights its places (walk: start and end; boat: spring and jetty; houses: the home) and states the rule behind it (for example "Houses count when their sides touch.").
 5. The result card and hints float above the tray and never move the board. The tray is one row.
-6. First-run coach (once per device): "Tap Water, then the meadow next to the spring." with Water pulsing, then "Build freely. Bring to life tests your diorama, as often as you like." until the first run.
+6. First-run coach (once per device): "Drag Water to the meadow next to the spring." with Water pulsing. Then, until the first run, a speech bubble over Bring to life: "Bring it to life to check your goals. As often as you like." It shows after 2 pieces, after 5 s without a move, or at once when a goal is met (`LIFE_TIP` in `game.ts`). With the bubble, a hand glides from the middle of the board to Bring to life and taps it, in a loop until the first run (skipped with reduced motion). Mario, 2026-12-09: the tip may show when a goal is met; telling a first-time player to run the village gives nothing away.
 7. When a walker is stopped by masonry, Bring to life ends by lighting that wall (amber pulse and ring) and saying "A wall stops Barb. The pickaxe can open it." Rivers and houses name nothing (`walkBlockers` in `engine.ts`).
+8. Bring to life pulses in scale (a gold glow was almost invisible on the warm background) whenever the village has changed since the last run, in every session.
+9. Pieces can be dragged from the tray onto the board as well as tapped, then tapped on a cell (playtest 2026-12-09: a player tried to drag first). A drop never takes a piece back, a tap does.
 
 The spring now looks like plain water (a channel that is always full, the same water as placed tiles); it has no name tag on screen. Not done: a larger board on phones (the board already fills the screen width).
 

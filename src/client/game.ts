@@ -88,6 +88,8 @@ const ui = {
   celClose: $<HTMLButtonElement>('cel-close'),
   toast: $('toast'),
   coach: $('coach'),
+  lifeTip: $('life-tip'),
+  tapHand: $('tap-hand'),
   labels: $('labels'),
   bubbles: $('bubbles'),
   perf: $('perf'),
@@ -169,6 +171,7 @@ function say(at: THREE.Vector3, text: string): void {
 function resetScene(): void {
   bubbles.forEach((b) => b.el.remove());
   bubbles = [];
+  diorama.setMillsRunning(false);
   placeIdle(diorama, puzzle, state.board);
 }
 
@@ -370,39 +373,116 @@ const coached = (() => {
 })();
 let coachStep: 'place' | 'live' | 'done' = coached ? 'done' : 'place';
 
+/**
+ * Until the first run on a device, a tip over Bring to life says that the
+ * run is what counts the goals (playtest 2026-12-09: a player met a goal and
+ * never pressed it). It shows after this many pieces, after this long
+ * without a move, or at once when a goal is met.
+ */
+const LIFE_TIP = { afterPieces: 2, idleMs: 5000 };
+let tipPieces = 0;
+let tipTimer = 0;
+
 function coach(text: string | null): void {
   ui.coach.hidden = !text;
   if (text) ui.coach.textContent = text;
 }
 
-/** First run only: two short steps, on any puzzle. */
-function advanceCoach(event: 'start' | 'placed' | 'lived'): void {
+function lifeTip(show: boolean): void {
+  clearTimeout(tipTimer);
+  ui.lifeTip.hidden = !show;
+  tapDemo(show);
+}
+
+/**
+ * Alongside the tip, a hand glides from the middle of the board to Bring to
+ * life and taps it, in a loop until the first run (Mario, 2026-12-09: the
+ * bubble alone is easy to miss). Skipped with reduced motion.
+ */
+const TAP_DEMO_MS = 2600;
+let tapAnim: Animation | null = null;
+
+function tapDemo(show: boolean): void {
+  tapAnim?.cancel();
+  tapAnim = null;
+  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  ui.tapHand.hidden = !show || reduced;
+  if (ui.tapHand.hidden) return;
+  const from = diorama.boardCenterOnScreen();
+  const r = ui.life.getBoundingClientRect();
+  const to = { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+  const at = (p: { x: number; y: number }, s = 1) =>
+    `translate(${p.x}px, ${p.y}px) scale(${s})`;
+  tapAnim = ui.tapHand.animate(
+    [
+      { offset: 0, opacity: 0, transform: at(from) },
+      { offset: 0.12, opacity: 1, transform: at(from), easing: 'ease-in-out' },
+      { offset: 0.5, opacity: 1, transform: at(to) },
+      { offset: 0.58, opacity: 1, transform: at(to, 0.82) },
+      { offset: 0.68, opacity: 1, transform: at(to) },
+      { offset: 0.82, opacity: 0, transform: at(to) },
+      { offset: 1, opacity: 0, transform: at(to) },
+    ],
+    { duration: TAP_DEMO_MS, iterations: Infinity }
+  );
+}
+
+window.addEventListener('resize', () => {
+  if (tapAnim) tapDemo(true);
+});
+
+function armLifeTip(): void {
+  clearTimeout(tipTimer);
+  if (!ui.lifeTip.hidden) return;
+  tipTimer = window.setTimeout(() => {
+    if (coachStep === 'live' && !busy) lifeTip(true);
+  }, LIFE_TIP.idleMs);
+}
+
+/** First run only: where to start, then the tip over Bring to life. */
+function advanceCoach(event: 'start' | 'placed' | 'changed' | 'lived'): void {
   if (coachStep === 'place' && event === 'start') {
     if (actions.length > 0) {
       coachStep = 'live';
+      armLifeTip();
     } else {
       nudgeTool = 'water';
-      coach('Tap Water, then the meadow next to the spring.');
-      return;
+      coach('Drag Water to the meadow next to the spring.');
     }
+    return;
   }
-  if (coachStep === 'place' && event === 'placed') coachStep = 'live';
-  if (coachStep === 'live' && event !== 'lived') {
+  if (coachStep === 'place' && event === 'placed') {
+    coachStep = 'live';
     if (nudgeTool === 'water') nudgeTool = null;
-    coach(
-      'Build freely. Bring to life tests your village, as often as you like.'
-    );
+    coach(null);
+  }
+  if (coachStep === 'live' && (event === 'placed' || event === 'changed')) {
+    if (event === 'placed') tipPieces += 1;
+    const result = evaluate(puzzle, state.board);
+    const goalMet = result.main || result.stars.some(Boolean);
+    if (goalMet || tipPieces >= LIFE_TIP.afterPieces) lifeTip(true);
+    else armLifeTip();
     return;
   }
   if (coachStep === 'live' && event === 'lived') {
     coachStep = 'done';
-    coach(null);
+    lifeTip(false);
     try {
       localStorage.setItem(COACH_KEY, '1');
     } catch {
       // Private mode: the coach shows again next time, which is fine.
     }
   }
+}
+
+/** Actions at the last Bring to life; the button breathes when they differ. */
+let livedActions = '';
+
+function syncLifeReady(): void {
+  ui.life.classList.toggle(
+    'ready',
+    !busy && actions.length > 0 && JSON.stringify(actions) !== livedActions
+  );
 }
 
 // ---------------------------------------------------------------- render UI
@@ -598,13 +678,18 @@ function renderTray(): void {
       count.setAttribute('aria-hidden', 'true');
       count.textContent = `×${left}`;
       b.append(icon, count);
-      b.addEventListener('click', () => selectTool(tool === t ? null : t));
+      b.addEventListener('click', () => {
+        if (pieceDrag?.moved) return; // a drag just dropped this piece
+        selectTool(tool === t ? null : t);
+      });
+      b.addEventListener('pointerdown', (e) => startPieceDrag(e, t, b));
       return b;
     })
   );
   ui.undo.disabled = busy || actions.length === 0;
   ui.restart.disabled = busy || actions.length === 0;
   ui.life.disabled = busy;
+  syncLifeReady();
 }
 
 function selectTool(next: Tool | null): void {
@@ -669,7 +754,7 @@ function commit(next: Action[], placed?: number): void {
   diorama.sync(state.board, placed);
   resetScene();
   showResult(null);
-  if (placed !== undefined) advanceCoach('placed');
+  advanceCoach(placed !== undefined ? 'placed' : 'changed');
   if (tool && remaining(puzzle, state, tool) <= 0) tool = null;
   selectTool(tool);
   void scheduleSave(false);
@@ -688,7 +773,8 @@ function removeAt(cell: number): boolean {
   return true;
 }
 
-function tapCell(cell: number): void {
+/** A drop never takes a piece back; only a tap on the board does. */
+function tapCell(cell: number, takeBack = true): void {
   if (busy) return;
   if (!tool) {
     if (removeAt(cell)) return;
@@ -710,7 +796,7 @@ function tapCell(cell: number): void {
     const last = actions.findLast((a) => a.cell === cell);
     const sameKind =
       last && (last.t === 'strike' ? 'pickaxe' : last.tool) === tool;
-    if (sameKind && removeAt(cell)) return;
+    if (takeBack && sameKind && removeAt(cell)) return;
     diorama.refuse(cell);
     if (refusal === 'anchor') peekLabel(cell);
     toast(REFUSAL_TEXT[refusal]);
@@ -729,6 +815,8 @@ function setSpeed(fast: boolean): void {
 async function live(): Promise<void> {
   if (busy) return;
   busy = true;
+  livedActions = JSON.stringify(actions);
+  lifeTip(false);
   stopCelebration();
   setNote(false);
   ui.speed.hidden = false;
@@ -802,6 +890,104 @@ type DragState = {
 };
 
 let drag: DragState | null = null;
+
+// ------------------------------------------------------- piece drag and drop
+
+/**
+ * Players also drag a piece from the tray onto the board (playtest
+ * 2026-12-09). The drop runs the same path as tap, then tap.
+ */
+const PIECE_DRAG_PX = 10;
+
+type PieceDrag = {
+  id: number;
+  tool: Tool;
+  button: HTMLButtonElement;
+  x0: number;
+  y0: number;
+  moved: boolean;
+  ghost: HTMLElement | null;
+  hover: number | null;
+};
+
+let pieceDrag: PieceDrag | null = null;
+
+function startPieceDrag(
+  e: PointerEvent,
+  t: Tool,
+  button: HTMLButtonElement
+): void {
+  if (!e.isPrimary || busy || button.disabled || pieceDrag) return;
+  if (e.pointerType === 'mouse' && e.button !== 0) return;
+  pieceDrag = {
+    id: e.pointerId,
+    tool: t,
+    button,
+    x0: e.clientX,
+    y0: e.clientY,
+    moved: false,
+    ghost: null,
+    hover: null,
+  };
+  try {
+    button.setPointerCapture(e.pointerId);
+  } catch {
+    // Synthetic pointer events in automated tests may not support capture.
+  }
+}
+
+/** The board cell under the pointer, or null over the UI or off the board. */
+function boardCellAt(x: number, y: number): number | null {
+  return document.elementFromPoint(x, y) === ui.canvas
+    ? diorama.cellAt(x, y)
+    : null;
+}
+
+function movePieceDrag(e: PointerEvent): void {
+  const d = pieceDrag;
+  if (!d || e.pointerId !== d.id) return;
+  if (!d.moved) {
+    if (Math.hypot(e.clientX - d.x0, e.clientY - d.y0) < PIECE_DRAG_PX) return;
+    d.moved = true;
+    setNote(false);
+    d.button.classList.add('lifted');
+    d.ghost = document.createElement('div');
+    d.ghost.className = `piece-ghost ${e.pointerType === 'mouse' ? '' : 'touch'}`;
+    d.ghost.append(createToolIcon(d.tool));
+    document.body.append(d.ghost);
+  }
+  d.ghost!.style.left = `${e.clientX}px`;
+  d.ghost!.style.top = `${e.clientY}px`;
+  const cell = boardCellAt(e.clientX, e.clientY);
+  if (cell === d.hover) return;
+  d.hover = cell;
+  // Over a free target only that cell glows; elsewhere every target does.
+  const free = targets(puzzle, state, d.tool);
+  diorama.setHighlights(cell !== null && free.includes(cell) ? [cell] : free);
+}
+
+function endPieceDrag(e: PointerEvent, drop: boolean): void {
+  const d = pieceDrag;
+  if (!d || e.pointerId !== d.id) return;
+  d.ghost?.remove();
+  d.button.classList.remove('lifted');
+  // Keep the record until the click that follows pointerup has been ignored.
+  window.setTimeout(() => {
+    if (pieceDrag === d) pieceDrag = null;
+  }, 0);
+  if (!d.moved) return;
+  const cell = drop ? boardCellAt(e.clientX, e.clientY) : null;
+  if (cell === null || busy) {
+    selectTool(tool); // back to what was selected before the drag
+    return;
+  }
+  selectTool(d.tool);
+  tapCell(cell, false);
+}
+
+window.addEventListener('pointermove', movePieceDrag);
+window.addEventListener('pointerup', (e) => endPieceDrag(e, true));
+window.addEventListener('pointercancel', (e) => endPieceDrag(e, false));
 
 function refreshIdleAfterOrbit(): void {
   if (!busy && !celebrating && ui.result.hidden) resetScene();
@@ -930,6 +1116,7 @@ async function start(): Promise<void> {
   ui.kicker.textContent = `Clayhaven #${dayNumber(dayKey)} · ${puzzle.difficulty}`;
   ui.title.textContent = puzzle.title;
   ui.sceneLine.textContent = puzzle.scene;
+  livedActions = JSON.stringify(actions);
   renderGoals(data.progress?.best ?? null);
   // A fresh day opens with its goals in view; they fold on the first move.
   setNote(actions.length === 0 && !data.progress?.best);
