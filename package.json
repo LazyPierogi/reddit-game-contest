@@ -9,6 +9,7 @@
     "deploy": "npm run test:types && npm run lint && devvit upload",
     "dev": "devvit playtest",
     "lint": "eslint 'src/**/*.{ts,tsx}'",
+    "local": "vite --config vite.local.config.mjs",
     "login": "devvit login",
     "prettier": "prettier --write .",
     "test:types": "tsc --build",

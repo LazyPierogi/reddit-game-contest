@@ -5,7 +5,7 @@
 | Surface or change | Nearest proof | Wider proof trigger | Manual or provider check |
 | --- | --- | --- | --- |
 | Game logic and daily content | Unit tests on stable invariants (fairness, solvability, determinism per date) | Change to content generation or scoring | Play several days of content |
-| Client UI | Local dev server in a browser, check viewport fit, contrast, touch targets | Layout or control change | Check on mobile width and in Reddit |
+| Client UI | Local dev server (`npm run local`, then http://127.0.0.1:5173/game.html) in a browser, check viewport fit, contrast, touch targets | Layout or control change | Check on mobile width and in Reddit |
 | 3D scene, shaders, props & perf | Budgets and checks in [RENDERING_PERFORMANCE.md](RENDERING_PERFORMANCE.md) (`?hud`, geometry memory, visual parity, static-cache handoff) | Any change under `src/client/scene/` or HUD overlay tick | Real phone playtest in Reddit WebView (FPS, thermals, orbit, water fill) |
 | Reddit integration | Devvit playtest on a real subreddit | Any `devvit.json`, post, Redis, or scheduler change | Open the demo post logged out and as a fresh user |
 | README | Read against the actual game | Rule or flow change | Judge-view: can a stranger play in under a minute? |

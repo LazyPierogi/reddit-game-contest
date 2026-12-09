@@ -2,6 +2,11 @@
 
 Project-specific collaboration feedback for the Reddit Daily Games Hackathon entry.
 
+## 2026-12-09 - End every testable change with the game open in a browser
+
+- When a change needs Mario to test it (a new game build, UI, gameplay), finish by making sure the local dev server runs and opening the game in his browser (`open http://127.0.0.1:<port>/game.html`). If a server for this repo already listens, reuse it; start one only when none runs, with `npm run local` in the background.
+- Why: Mario could not test the drag and drop work until he set up the server and the tab himself.
+
 ## 2026-12-08 - Public text speaks in Mario's voice
 
 - Everything players, the public or the jury read (README, Devpost text, post titles and bodies, in-game copy, share comments) is written in Mario's voice with the `mario-voice` skill, with `respect-client` structure where the text is a submission document. First person, warm, direct, honest, light humor in parentheses, no marketing superlatives.
