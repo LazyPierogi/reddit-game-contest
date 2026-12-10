@@ -41,15 +41,19 @@ const PENDING_REDESIGN = new Set<number>([]);
  * first day: once houses beside the spring counted as riverside, it had 95
  * layouts. Its 2 plans and its trick did not change, so it stays.
  */
-const LAYOUT_MAX_EXCEPTION: Record<number, number> = { 1: 100 };
+const LAYOUT_MAX_EXCEPTION: Record<number, number> = { 1: 100, 3: 100 };
 
 /**
  * Agreed exceptions to the plans limit (Mario, 2026-12-09). #2 was playtested
  * in the local editor with +1 water (breathing slack) and softer reeds terrain:
  * 8 plans and 48 layouts keep 3 stars thoughtful while making the puzzle far
  * more fun and expressive. See .agents/skills/puzzle-design/SKILL.md.
+ * #3 (Mario, 2026-12-10) follows the same living-experiment rule: +1 water,
+ * a flourish tree and soft terrain (reeds, rock) give 6 plans and about 85
+ * layouts. Layout limits for #1 and #3 are caps for the bounded search, not
+ * targets.
  */
-const PLANS_MAX_EXCEPTION: Record<number, number> = { 2: 8 };
+const PLANS_MAX_EXCEPTION: Record<number, number> = { 2: 8, 3: 8 };
 
 /**
  * Intentional slack per puzzle (Mario, 2026-12-09): breathing slack (extra
@@ -58,6 +62,7 @@ const PLANS_MAX_EXCEPTION: Record<number, number> = { 2: 8 };
  */
 const INTENTIONAL_SLACK: Record<number, readonly Tool[]> = {
   2: ['water', 'tree'],
+  3: ['water', 'tree'],
 };
 
 type Plan = { place: Partial<Record<PlaceKind, string[]>>; pickaxe?: string[] };
