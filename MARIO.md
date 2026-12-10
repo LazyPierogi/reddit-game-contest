@@ -45,3 +45,8 @@ Project-specific collaboration feedback for the Reddit Daily Games Hackathon ent
 ## 2026-12-04 - Polish without calques from English
 
 - Write Polish the way a Polish speaker says it. Do not translate English UI or dev phrases word for word ("kładzie element" for "places a piece" read as a calque). Prefer natural verbs, or keep the established English term when Polish has no natural one.
+
+## 2026-12-10 - A failing plans, layouts or slack test after Mario's edit is accepted
+
+- When Mario edits a puzzle and `puzzles.test.ts` then fails on plans, layouts or slack, that is a conscious choice. Do not tune the puzzle back or treat the failure as a defect. Mention it in one line at most; fix or loosen the test only when asked.
+- Why: puzzle #3 edit gave 5 plans, 51 layouts and water slack; Mario said the counts are good and he edits precisely so that this is the result. Extends the 2026-12-09 "compass, not a cage" rule.

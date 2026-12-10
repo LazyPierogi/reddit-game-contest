@@ -15,6 +15,7 @@ import {
   replay,
   resultRank,
   type Action,
+  type Puzzle,
   type Result,
 } from '../shared/engine.ts';
 
@@ -97,14 +98,23 @@ export async function init(): Promise<InitResponse> {
   return { type: 'init', dayKey, username: null, progress: readLocal(dayKey) };
 }
 
+/**
+ * `puzzle` is the puzzle the player is actually on. The local editor can open
+ * a puzzle other than the day's (`?puzzle=N`, drafts), and scoring must follow
+ * it; otherwise the result would come from a different puzzle's rules.
+ */
 export async function save(
   dayKey: string,
+  puzzle: Puzzle,
   actions: Action[],
   lived: boolean
 ): Promise<Progress & { result: Result }> {
   const previous = readLocal(dayKey);
-  const puzzle = puzzleForDay(dayKey);
   const result = evaluate(puzzle, replay(puzzle, actions).state.board);
+  // A puzzle that is not the day's own (local editor) never touches the day's stored progress.
+  if (puzzle.id !== puzzleForDay(dayKey).id && !onReddit()) {
+    return { dayKey, actions, best: result, updatedAt: Date.now(), result };
+  }
   const localBest =
     lived && resultRank(result) > resultRank(previous?.best ?? null)
       ? result

@@ -762,7 +762,7 @@ function scheduleSave(lived: boolean): Promise<Result | null> {
   clearTimeout(saveTimer);
   const run = async () => {
     try {
-      const saved = await save(dayKey, actions, lived);
+      const saved = await save(dayKey, puzzle, actions, lived);
       return saved.result;
     } catch (error) {
       console.warn('save failed', error);

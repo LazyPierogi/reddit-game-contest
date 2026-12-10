@@ -107,8 +107,7 @@ export const PUZZLES: readonly Puzzle[] = [
     id: 3,
     title: 'The old granary',
     difficulty: 'Medium',
-    scene:
-      'An old granary stands in the hedge. Mario needs bread, and the boat needs a way through.',
+    scene: 'An old granary stands in the hedge. Mario needs bread, and the boat needs a way through.',
     size: 5,
     anchors: [
       { kind: 'spring', cell: 'A1' },
@@ -117,11 +116,11 @@ export const PUZZLES: readonly Puzzle[] = [
       { kind: 'bakery', cell: 'C5' },
     ],
     start: [
-      ...trees('A3', 'D3', 'E3'),
-      ...walls('B3'),
-      { kind: 'block', cell: 'C3' },
+      ...walls('B3', 'C3', 'D3'),
+      ...trees('A3', 'E3'),
     ],
-    set: { water: 7, bridge: 1, house: 2, mill: 1, pickaxe: 2 },
+    ground: [...reeds('C4'), ...rocks('B4')],
+    set: { water: 8, bridge: 1, house: 2, tree: 3, mill: 1, pickaxe: 2 },
     main: {
       type: 'walk',
       from: 'C1',
@@ -134,7 +133,7 @@ export const PUZZLES: readonly Puzzle[] = [
         type: 'houses',
         home: 'C1',
         n: 3,
-        text: "Three houses stand together, Mario's included",
+        text: 'Three houses stand together, Mario\'s included',
       },
       { type: 'mill', text: 'A mill turns' },
     ],
