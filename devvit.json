@@ -43,6 +43,13 @@
         "location": "subreddit",
         "forUserType": "moderator",
         "endpoint": "/internal/menu/post-demo"
+      },
+      {
+        "label": "Clayhaven: today's player count",
+        "description": "Counts logged-in players who saved today's village",
+        "location": "subreddit",
+        "forUserType": "moderator",
+        "endpoint": "/internal/menu/stats-today"
       }
     ]
   },

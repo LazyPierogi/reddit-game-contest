@@ -36,6 +36,22 @@ export function score(dayKey: string, actions: Action[]): Scored {
   return { ok: true, result: evaluate(puzzle, state.board) };
 }
 
+export type DayStats = { dayKey: string; players: number; withResult: number };
+
+/** Mod-only tally for one day: logged-in players who saved moves, and how many have a result. */
+export async function dayStats(dayKey: string): Promise<DayStats> {
+  const rows = await redis.hGetAll(redisKey(dayKey));
+  let withResult = 0;
+  for (const raw of Object.values(rows)) {
+    try {
+      if ((JSON.parse(raw) as Progress).best) withResult++;
+    } catch {
+      // A corrupt row counts as a player with no result.
+    }
+  }
+  return { dayKey, players: Object.keys(rows).length, withResult };
+}
+
 export async function saveProgress(
   dayKey: string,
   userId: string,

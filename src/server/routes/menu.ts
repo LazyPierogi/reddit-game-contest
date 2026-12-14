@@ -1,8 +1,9 @@
 import { Hono } from 'hono';
 import type { UiResponse } from '@devvit/web/shared';
 import { context } from '@devvit/web/server';
-import { dayKeyOf } from '../../shared/daily.ts';
+import { dayKeyOf, dayNumber } from '../../shared/daily.ts';
 import { createDioramaPost } from '../core/daily.ts';
+import { dayStats } from '../core/progress.ts';
 
 export const menu = new Hono();
 
@@ -17,6 +18,25 @@ menu.post('/post-today', async (c) => {
     console.error('post-today failed', error);
     return c.json<UiResponse>(
       { showToast: 'Failed to create today’s post' },
+      400
+    );
+  }
+});
+
+menu.post('/stats-today', async (c) => {
+  const dayKey = dayKeyOf(new Date());
+  try {
+    const { players, withResult } = await dayStats(dayKey);
+    return c.json<UiResponse>(
+      {
+        showToast: `Clayhaven #${dayNumber(dayKey)}: ${players} saved moves, ${withResult} with a result`,
+      },
+      200
+    );
+  } catch (error) {
+    console.error('stats-today failed', error);
+    return c.json<UiResponse>(
+      { showToast: 'Could not read today’s stats' },
       400
     );
   }
