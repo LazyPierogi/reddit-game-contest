@@ -1399,7 +1399,7 @@ export class Diorama {
       LIGHT.sunUp,
       Math.sin(a) * LIGHT.sunLeft - Math.cos(a) * LIGHT.sunBack
     );
-    this.terrain?.aimShadow(this.sun.position);
+    this.terrain?.aimShadow(this.sun);
     this.stageRectDirty = true;
     this.cameraVersion += 1;
     this.markDirty();

@@ -37,9 +37,9 @@ const MEADOW = { sun: 0.4, edge: 0.12, blotch: 0.6, blotchScale: 0.55, grain: 0.
 const TUFT = {
   share: 0.32,
   size: [1.05, 1.35],
-  /** Shadow-pass only: a tuft is so small that the shadow map's bias and blur
-   * swallow its shadow, so a hidden copy that casts it is drawn this much bigger. */
-  casterGrow: { width: 4, height: 3 },
+  /** Slightly widen the shadow-only copy to survive shadow-map blur. Keep its
+   * height true to the tuft so the shadow stays short and rooted in the grass. */
+  casterGrow: { width: 1.25, height: 1 },
 } as const;
 /** Cells per repeat of the meadow detail texture. */
 const DETAIL_CELLS = 2;
@@ -355,12 +355,20 @@ export class Terrain {
     this.tuftCasters.computeBoundingSphere();
   }
 
-  /** Lays the soft floor shadow away from the sun (a world-space position). */
-  aimShadow(sun: THREE.Vector3): void {
-    const len = Math.hypot(sun.x, sun.z) || 1;
+  /** Aims the floor shadow and keeps the tiny grass shadows attached to their roots. */
+  aimShadow(sun: THREE.DirectionalLight): void {
+    const len = Math.hypot(sun.position.x, sun.position.z) || 1;
     const k = this.n * FLOOR_SHADOW.offset;
-    this.shadow.position.x = (-sun.x / len) * k;
-    this.shadow.position.z = (-sun.z / len) * k;
+    this.shadow.position.x = (-sun.position.x / len) * k;
+    this.shadow.position.z = (-sun.position.z / len) * k;
+
+    // The shared depth bias is larger than a tuft. Move only its invisible
+    // caster toward the light along the same ray to cancel that depth offset
+    // without changing its ground projection or other props' shadow settings.
+    const { bias, normalBias, camera } = sun.shadow;
+    this.tuftCasters.position.copy(sun.position).sub(sun.target.position)
+      .normalize().multiplyScalar(-bias * (camera.far - camera.near));
+    this.tuftCasters.position.y += normalBias;
   }
 
   /** Sets river flow direction vectors from BFS distances from the spring. */
