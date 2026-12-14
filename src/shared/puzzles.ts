@@ -272,22 +272,21 @@ export const PUZZLES: readonly Puzzle[] = [
     id: 7,
     title: 'Behind the wall',
     difficulty: 'Hard',
-    scene:
-      'Market day. Part of the old wall has fallen in. The boat must reach the jetty, and Mario must reach the bakery.',
+    scene: 'Market day. Part of the old wall has fallen in. The boat must reach the jetty, and Mario must reach the bakery.',
     size: 6,
     anchors: [
       { kind: 'spring', cell: 'A2' },
-      { kind: 'jetty', cell: 'F5' },
       { kind: 'home', cell: 'A5', who: 'Mario' },
       { kind: 'bakery', cell: 'F2' },
+      { kind: 'jetty', cell: 'F6' },
     ],
     start: [
-      ...walls('D1', 'D2', 'D4'),
-      ...boulders('D3', 'D5', 'D6'),
-      ...bushes('A1', 'A3', 'B1', 'B4', 'C1', 'C4', 'C5'),
+      ...walls('D1', 'D3', 'D4', 'D6'),
+      ...bushes('A1', 'A3', 'B1', 'C1', 'C4', 'C5'),
+      ...boulders('D2', 'D5'),
     ],
-    ground: reeds('C6', 'E1', 'E6'),
-    set: { water: 7, bridge: 1, house: 3, mill: 1, pickaxe: 2 },
+    ground: [...reeds('C6', 'E1', 'E6'), ...rocks('D2')],
+    set: { water: 9, bridge: 1, house: 3, mill: 1, pickaxe: 2 },
     main: { type: 'boat', text: 'The boat reaches the jetty' },
     stars: [
       {
@@ -300,14 +299,11 @@ export const PUZZLES: readonly Puzzle[] = [
         type: 'houses',
         home: 'A5',
         n: 4,
-        text: "Four houses stand together, Mario's included",
+        text: 'Four houses stand together, Mario\'s included',
       },
       { type: 'mill', text: 'A mill turns' },
     ],
-    hint: {
-      tool: 'pickaxe',
-      text: 'One strike lets water through, another lets people through.',
-    },
+    hint: { tool: 'pickaxe', text: 'One strike lets water through, another lets people through.' },
   },
   {
     // Trick: a bridge at Barb's front door. The river runs straight along her
@@ -320,8 +316,7 @@ export const PUZZLES: readonly Puzzle[] = [
     id: 8,
     title: 'The spring house',
     difficulty: 'Hard',
-    scene:
-      'Barb lives by the spring. Mario’s boat needs a river to the jetty, and Barb needs bread from behind the old wall.',
+    scene: 'Barb lives by the spring. Mario’s boat needs a river to the jetty, and Barb needs bread from behind the old wall.',
     size: 6,
     anchors: [
       { kind: 'spring', cell: 'A1' },
@@ -329,9 +324,12 @@ export const PUZZLES: readonly Puzzle[] = [
       { kind: 'home', cell: 'A2', who: 'Barb' },
       { kind: 'bakery', cell: 'E5' },
     ],
-    start: [...walls('D1', 'D2', 'D4', 'D5'), ...boulders('D3', 'D6', 'F4')],
-    ground: reeds('E3'),
-    set: { water: 6, bridge: 1, house: 3, pickaxe: 1 },
+    start: [
+      ...walls('D1', 'D2', 'D4', 'D5'),
+      ...boulders('D3', 'D6', 'F4'),
+    ],
+    ground: reeds('C3', 'C4', 'E3'),
+    set: { water: 7, bridge: 1, house: 3, pickaxe: 1 },
     main: {
       type: 'walk',
       from: 'A2',
@@ -344,7 +342,7 @@ export const PUZZLES: readonly Puzzle[] = [
         type: 'houses',
         home: 'A2',
         n: 4,
-        text: "Four houses stand together, Barb's included",
+        text: 'Four houses stand together, Barb\'s included',
       },
       { type: 'riverside', n: 2, text: 'Two houses stand on the riverbank' },
     ],
