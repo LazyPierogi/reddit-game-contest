@@ -232,8 +232,7 @@ export const PUZZLES: readonly Puzzle[] = [
     id: 6,
     title: 'The old gatehouse',
     difficulty: 'Medium',
-    scene:
-      'Barb’s mill stands behind the town wall with its old gatehouse. Bring the water to it.',
+    scene: 'Barb’s mill stands behind the town wall with its old gatehouse. Bring the water to it.',
     size: 5,
     anchors: [
       { kind: 'spring', cell: 'A1' },
@@ -243,11 +242,10 @@ export const PUZZLES: readonly Puzzle[] = [
     ],
     start: [
       ...walls('C1', 'C2', 'C4', 'C5'),
-      { kind: 'block', cell: 'C3' },
-      ...bushes('D1'),
+      ...bushes('C3', 'D1'),
     ],
-    set: { water: 6, bridge: 1, house: 2, tree: 3, pickaxe: 2 },
-    main: { type: 'mill', text: "Barb's mill turns" },
+    set: { water: 7, bridge: 1, house: 2, tree: 3, pickaxe: 2 },
+    main: { type: 'mill', text: 'Barb\'s mill turns' },
     stars: [
       {
         type: 'walk',
@@ -259,7 +257,7 @@ export const PUZZLES: readonly Puzzle[] = [
         type: 'houses',
         home: 'A5',
         n: 3,
-        text: "Three houses stand together, Barb's included",
+        text: 'Three houses stand together, Barb\'s included',
       },
       { type: 'forest', n: 3, text: '3 trees grow side by side' },
     ],
