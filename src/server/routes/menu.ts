@@ -29,7 +29,7 @@ menu.post('/stats-today', async (c) => {
     const { players, withResult } = await dayStats(dayKey);
     return c.json<UiResponse>(
       {
-        showToast: `Clayhaven #${dayNumber(dayKey)}: ${players} saved moves, ${withResult} with a result`,
+        showToast: `Clayhaven #${dayNumber(dayKey)}: ${players} players saved, ${withResult} with a result`,
       },
       200
     );
