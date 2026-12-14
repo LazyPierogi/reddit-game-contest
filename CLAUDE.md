@@ -15,6 +15,10 @@ Deadline: Tuesday 2026-12-08, 18:00 Pacific Time. Judging runs 2026-12-09 to 202
 - **Demo post**: public post in our own subreddit that runs the game. Judges score this post.
 - **Upload vs publish**: we upload and playtest only. We do NOT submit the app for Reddit App Review before the contest ends.
 
+## Cooperation
+
+anytime Mario says ask/use/consult/send/delegate to Codex, Gemini or Claude you should use `/herdr-delegate`
+
 ## Architecture And Ownership
 
 Concept: Diorama Puzzle (see `docs/GAME_DESIGN.md`). Stack: Devvit Web three.js template, vanilla three.js with a DOM UI, Hono server, Redis (decision in `docs/PROJECT_MEMORY.md`). One rules engine in `src/shared/` serves client and server; the server scores by replaying actions. Owners per surface are in `docs/CODEBASE_MAP.md`. Never run `devvit publish` (App Review) before the contest ends.

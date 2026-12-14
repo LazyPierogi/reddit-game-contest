@@ -45,10 +45,22 @@
     </header>
     <div id="labels" class="labels" aria-hidden="true"></div>
     <div id="bubbles" class="bubbles" aria-hidden="true"></div>
-    <div id="toast" class="toast" role="status" aria-live="polite"></div>
+    <!-- Onboarding mask: soft cutouts over the screen. Never takes input. -->
     <footer id="bottom" class="bottom">
+      <canvas id="spotlight" class="spotlight" aria-hidden="true" hidden></canvas>
       <div class="float">
-        <p id="coach" class="coach" role="status" hidden></p>
+        <!-- The guidance lane: the one place the game talks to the player. -->
+        <div id="lane" class="lane" role="status" aria-live="polite" hidden>
+          <div class="lane-body">
+            <strong class="lane-title" hidden></strong>
+            <p class="lane-text"></p>
+            <p class="lane-detail" hidden></p>
+          </div>
+          <div class="lane-foot">
+            <span class="lane-step" role="img" hidden></span>
+            <div class="lane-actions" hidden></div>
+          </div>
+        </div>
         <section
           id="celebrate"
           class="celebrate"
@@ -83,7 +95,7 @@
         role="toolbar"
         aria-label="Today’s pieces"
       ></div>
-      <div class="actions">
+      <div id="actions" class="actions">
         <button type="button" id="undo" class="btn icon" aria-label="Undo" title="Undo">
           <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
             <path d="M9 7L4 12l5 5" />
@@ -92,6 +104,15 @@
         </button>
         <button type="button" id="restart" class="btn ghost small">
           Restart
+        </button>
+        <button
+          type="button"
+          id="help"
+          class="btn icon help"
+          aria-label="Help: replay the lesson"
+          title="Help: replay the lesson"
+        >
+          <span aria-hidden="true">?</span>
         </button>
         <div class="life-group">
           <button
@@ -107,14 +128,12 @@
           <button type="button" id="life" class="btn primary">
             Bring to life
           </button>
-          <p id="life-tip" class="life-tip" role="status" hidden>
-            Bring it to life to check your goals. As often as you like.
-          </p>
         </div>
       </div>
       <p id="perf" class="perf"></p>
     </footer>
-    <!-- First-run tap demo: a hand glides from the board to Bring to life. -->
+    <!-- Gesture cue for the tour and the tool lessons: tap, or drag a piece. -->
+    <div id="hand-piece" class="hand-piece" aria-hidden="true" hidden></div>
     <div id="tap-hand" class="tap-hand" aria-hidden="true" hidden>
       <svg viewBox="0 0 32 32" width="100%" height="100%">
         <g fill="#2b2420" stroke="#2b2420" stroke-width="3" stroke-linejoin="round">

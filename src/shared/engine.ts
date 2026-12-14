@@ -128,7 +128,7 @@ export function neighbors(size: number, i: number): number[] {
   return out;
 }
 
-function manhattan(size: number, a: number, b: number): number {
+export function manhattan(size: number, a: number, b: number): number {
   return (
     Math.abs(Math.floor(a / size) - Math.floor(b / size)) +
     Math.abs((a % size) - (b % size))

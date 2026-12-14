@@ -7,7 +7,6 @@ import {
   apply,
   check,
   evaluate,
-  findStruct,
   parseCell,
   remaining,
   replay,
@@ -21,43 +20,24 @@ import {
   type GameState,
   type Goal,
   type Puzzle,
-  type Refusal,
   type Result,
   type Tool,
 } from '../shared/engine.ts';
 import { init, loggedIn, onReddit, save, share } from './net.ts';
 import { createToolIcon } from './icons.ts';
+import { GOAL_RULE, TOOL_LABEL } from './onboarding/content.ts';
+import { convexHull, type Pt } from './onboarding/geometry.ts';
+import { Guide } from './onboarding/guide.ts';
+import { Hand } from './onboarding/hand.ts';
+import { Lane } from './onboarding/lane.ts';
+import type { LaneKind } from './onboarding/lane-model.ts';
+import { blockedExit, objectiveCells } from './onboarding/plan.ts';
+import { Spotlight } from './onboarding/spotlight.ts';
 import { perfHud, SPIKE_HUD } from './perf.ts';
 import { Diorama } from './scene/diorama.ts';
 import { bringToLife, placeIdle } from './scene/life.ts';
 import { PALETTE } from './scene/look.ts';
 import type { EditorController } from './editor/panel.ts';
-
-const TOOL_LABEL: Record<Tool, string> = {
-  water: 'Water',
-  bridge: 'Bridge',
-  wall: 'Wall',
-  block: 'Masonry',
-  house: 'House',
-  tree: 'Tree',
-  mill: 'Mill',
-  pickaxe: 'Pickaxe',
-};
-
-const REFUSAL_TEXT: Record<Refusal, string> = {
-  'out-of-board': '',
-  'none-left': 'None left today',
-  occupied: 'Something is already there',
-  anchor: 'That piece belongs to the scene',
-  'needs-meadow': 'That goes on meadow',
-  'needs-water': 'Bridges go on water',
-  'needs-banks': 'A bridge needs land on both sides of the river',
-  'jetty-bank': 'Nobody walks on the jetty, so a bridge can’t end there',
-  'dry-ground': 'Bare rock: no river can run here',
-  'no-building': 'The reeds stay wild: nothing is built here',
-  'not-masonry': 'The pickaxe only carves stone',
-  'already-carved': 'Already carved',
-};
 
 const $ = <T extends HTMLElement>(id: string) =>
   document.getElementById(id) as T;
@@ -74,6 +54,7 @@ const ui = {
   sumMark: $('sum-mark'),
   sumStars: $('sum-stars'),
   tray: $('tray'),
+  actions: $('actions'),
   undo: $<HTMLButtonElement>('undo'),
   restart: $<HTMLButtonElement>('restart'),
   speed: $<HTMLButtonElement>('speed'),
@@ -87,26 +68,31 @@ const ui = {
   celSub: $('cel-sub'),
   celShare: $<HTMLButtonElement>('cel-share'),
   celClose: $<HTMLButtonElement>('cel-close'),
-  toast: $('toast'),
-  coach: $('coach'),
-  lifeTip: $('life-tip'),
+  lane: $('lane'),
+  spotlight: $<HTMLCanvasElement>('spotlight'),
+  help: $<HTMLButtonElement>('help'),
   tapHand: $('tap-hand'),
+  handPiece: $('hand-piece'),
   labels: $('labels'),
   bubbles: $('bubbles'),
   perf: $('perf'),
 };
 
 /**
- * Room the folded message lane (coach, result) would like under the board on
- * tall screens. The board gives it up only when it has height to spare.
+ * Room the guidance lane (and the result card) would like under the board.
+ * The board gives it up only when it has height to spare; on short phones the
+ * lane turns into a compact row (game.css) and asks for less.
  */
-const MESSAGE_LANE_PX = 64;
+const MESSAGE_LANE_PX = { roomy: 120, compact: 84 };
 
-/** game.css owns the layout choice; this reads it back. */
-const wideLayout = () =>
-  getComputedStyle(document.documentElement)
-    .getPropertyValue('--layout')
-    .trim() === 'wide';
+/** game.css owns the layout choices (--layout, --lane); this reads them back. */
+const cssChoice = (name: string) =>
+  getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+const wideLayout = () => cssChoice('--layout') === 'wide';
+const messageLanePx = () =>
+  cssChoice('--lane') === 'compact'
+    ? MESSAGE_LANE_PX.compact
+    : MESSAGE_LANE_PX.roomy;
 
 let editor: EditorController | null = null;
 
@@ -119,10 +105,13 @@ const diorama = new Diorama({
     const right = editor?.getRightInset() ?? 0;
     return wideLayout()
       ? { top: 0, bottom, left: top.right, right }
-      : { top: top.bottom, bottom, right, soft: MESSAGE_LANE_PX };
+      : { top: top.bottom, bottom, right, soft: messageLanePx() };
   },
 });
-const relayout = () => diorama.relayout();
+const relayout = () => {
+  diorama.relayout();
+  guide.refresh();
+};
 new ResizeObserver(relayout).observe(ui.top);
 new ResizeObserver(relayout).observe(ui.bottom);
 perfHud(diorama, ui.perf);
@@ -142,25 +131,25 @@ const peekTimers = new Map<number, number>();
 let saveTimer = 0;
 let bubbles: { el: HTMLElement; at: THREE.Vector3 }[] = [];
 let labels: { el: HTMLElement; cell: number; at: THREE.Vector3 }[] = [];
-/** Tray button that pulses (first-run coach or the daily hint). */
-let nudgeTool: Tool | null = null;
+/** Tray button the daily hint pulses. */
+let hintTool: Tool | null = null;
+/** Tray button that pulses: the tour's pick, else the daily hint's tool. */
+const nudgeTool = (): Tool | null => guide.nudge ?? hintTool;
 /** Bring to life runs below three stars in this session. */
 let missedRuns = 0;
 let hintShown = false;
 let goalTimer = 0;
+/** Cell under the mouse while a piece is selected (desktop preview). */
+let hoverCell: number | null = null;
 
 // ---------------------------------------------------------------- feedback
 
-let toastTimer = 0;
-function toast(text: string, ms = 1600): void {
+const lane = new Lane(ui.lane);
+
+/** One short line in the guidance lane (never over the board). */
+function speak(kind: LaneKind, text: string, ttl = 2200): void {
   if (!text) return;
-  ui.toast.textContent = text;
-  const mid = diorama.boardCenterOnScreen();
-  ui.toast.style.left = `${mid.x}px`;
-  ui.toast.style.top = `${mid.y}px`;
-  ui.toast.classList.add('show');
-  clearTimeout(toastTimer);
-  toastTimer = window.setTimeout(() => ui.toast.classList.remove('show'), ms);
+  lane.set({ kind, text, ttl });
 }
 
 function say(at: THREE.Vector3, text: string): void {
@@ -290,45 +279,15 @@ function peekLabel(cell: number): boolean {
   return true;
 }
 
-const GOAL_RULE: Record<Goal['type'], string> = {
-  boat: 'The river must run from the spring to the jetty.',
-  mill: 'A mill turns when it touches flowing water.',
-  walk: 'People walk on meadow, across bridges, and through carved gates. Water, stone and buildings stop them.',
-  houses:
-    "Houses count when their sides touch. Mario's and Barb's homes count too.",
-  forest: 'Trees count when their sides touch.',
-  riverside:
-    "A house is on the riverbank when it touches flowing water. Mario's and Barb's homes count too.",
-};
-
-function goalCells(g: Goal): number[] {
-  const n = puzzle.size;
-  const board = state.board;
-  switch (g.type) {
-    case 'walk':
-      return [parseCell(g.from, n), parseCell(g.to, n)];
-    case 'boat':
-      return findStruct(board, new Set(['spring', 'jetty']));
-    case 'mill':
-      return findStruct(board, new Set(['millA']));
-    case 'houses':
-      return [parseCell(g.home, n)];
-    case 'riverside':
-      return findStruct(board, new Set(['home']));
-    default:
-      return [];
-  }
-}
-
 /** A tap on a goal chip lights up its places and says the rule behind it. */
 function showGoal(g: Goal): void {
-  if (busy) return;
+  if (busy || guide.guidedTargets(tool) !== null) return;
   setNote(false); // fold the note so the lit places show
   selectTool(null);
-  const cells = goalCells(g);
+  const cells = objectiveCells(puzzle, state.board, g);
   diorama.setHighlights(cells);
   labels.forEach((l) => l.el.classList.toggle('lit', cells.includes(l.cell)));
-  toast(GOAL_RULE[g.type], 2600);
+  lane.set({ kind: 'notice', text: GOAL_RULE[g.type], ttl: 2600, clearOnToolPick: true });
   clearTimeout(goalTimer);
   goalTimer = window.setTimeout(() => {
     labels.forEach((l) => l.el.classList.remove('lit'));
@@ -357,153 +316,103 @@ function showBlockers(board: Board): void {
   const cells = [...lit];
   diorama.setHighlights(cells);
   diorama.flagProps(cells);
-  toast(`A wall stops ${who ?? 'the walker'}. The pickaxe can open it.`, 3400);
+  lane.set({
+    kind: 'notice',
+    text: `A wall stops ${who ?? 'the walker'}. The pickaxe can open it.`,
+    ttl: 3400,
+    clearOnToolPick: true,
+  });
   clearTimeout(goalTimer);
   goalTimer = window.setTimeout(() => {
     diorama.flagProps([]);
-    diorama.setHighlights(tool ? targets(puzzle, state, tool) : []);
+    refreshTargets();
   }, 3400);
 }
 
-// ---------------------------------------------------------------- coach
+// ---------------------------------------------------------------- guidance
 
-const COACH_KEY = 'diorama:coached';
-const coached = (() => {
-  try {
-    return localStorage.getItem(COACH_KEY) === '1';
-  } catch {
-    return false;
-  }
-})();
-let coachStep: 'place' | 'live' | 'done' = coached ? 'done' : 'place';
-
-/**
- * Until the first run on a device, a tip over Bring to life says that the
- * run is what counts the goals (playtest 2026-12-09: a player met a goal and
- * never pressed it). It shows after this many pieces, after this long
- * without a move, or at once when a goal is met.
- */
-const LIFE_TIP = { afterPieces: 2, idleMs: 5000 };
-let tipPieces = 0;
-let tipTimer = 0;
-
-function coach(text: string | null): void {
-  ui.coach.hidden = !text;
-  if (text) ui.coach.textContent = text;
-}
-
-function lifeTip(show: boolean): void {
-  clearTimeout(tipTimer);
-  ui.lifeTip.hidden = !show;
-  tapDemo(show ? ui.life : null);
-}
-
-/**
- * Alongside the tip, a hand glides from the middle of the board to Bring to
- * life and taps it, in a loop until the first run (Mario, 2026-12-09: the
- * bubble alone is easy to miss). Skipped with reduced motion.
- */
-const TAP_DEMO_MS = 2600;
-let tapAnim: Animation | null = null;
-/** What the hand points at now, so a resize can aim it again. */
-let tapAim: { el: HTMLElement; loop: boolean } | null = null;
-
-/** Glides the hand from the board to `el`. Hidden when `el` is null. */
-function tapDemo(el: HTMLElement | null, loop = true): void {
-  tapAnim?.cancel();
-  tapAnim = null;
-  tapAim = el ? { el, loop } : null;
-  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  ui.tapHand.hidden = !el || reduced;
-  if (!el || ui.tapHand.hidden) return;
-  const from = diorama.boardCenterOnScreen();
+/** Screen point at the middle of an element, or null when it is not on screen. */
+function elementCenter(el: Element | null): Pt | null {
+  if (!el) return null;
   const r = el.getBoundingClientRect();
-  const to = { x: r.left + r.width / 2, y: r.top + r.height / 2 };
-  const at = (p: { x: number; y: number }, s = 1) =>
-    `translate(${p.x}px, ${p.y}px) scale(${s})`;
-  tapAnim = ui.tapHand.animate(
-    [
-      { offset: 0, opacity: 0, transform: at(from) },
-      { offset: 0.12, opacity: 1, transform: at(from), easing: 'ease-in-out' },
-      { offset: 0.5, opacity: 1, transform: at(to) },
-      { offset: 0.58, opacity: 1, transform: at(to, 0.82) },
-      { offset: 0.68, opacity: 1, transform: at(to) },
-      { offset: 0.82, opacity: 0, transform: at(to) },
-      { offset: 1, opacity: 0, transform: at(to) },
-    ],
-    { duration: TAP_DEMO_MS, iterations: loop ? Infinity : 1 }
-  );
-  if (!loop) {
-    const anim = tapAnim;
-    anim.onfinish = () => {
-      if (tapAnim !== anim) return;
-      // Back to the Bring to life demo when its tip is still up.
-      tapDemo(ui.lifeTip.hidden ? null : ui.life);
-    };
-  }
+  if (r.width === 0 && r.height === 0) return null;
+  return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
 }
+
+const hand = new Hand(ui.tapHand, ui.handPiece);
+const spotlight = new Spotlight(ui.spotlight, {
+  /** The cell's footprint, lifted to `height`, as a screen outline. */
+  cellPolygon(cell, pad, height) {
+    const half = 0.5 + pad;
+    const pts: Pt[] = [];
+    for (const y of [0.05, height]) {
+      for (const [dx, dz] of [
+        [-half, -half],
+        [half, -half],
+        [half, half],
+        [-half, half],
+      ] as const) {
+        const v = diorama.cellPosition(cell, y);
+        v.x += dx;
+        v.z += dz;
+        pts.push(diorama.toScreen(v));
+      }
+    }
+    return convexHull(pts);
+  },
+});
+
+const guide = new Guide(
+  {
+    puzzle: () => puzzle,
+    state: () => state,
+    actions: () => actions,
+    tool: () => tool,
+    busy: () => busy,
+    lifeReady,
+    celebrationVisible: () => !ui.celebrate.hidden,
+    lockObjective(locked) {
+      for (const el of [ui.canvas, ui.top, ui.tray, ui.actions, ui.celebrate]) {
+        el.inert = locked;
+      }
+    },
+    trayButton: (t) => ui.tray.querySelector<HTMLElement>(`[data-tool="${t}"]`),
+    elements: () => ({
+      life: ui.life,
+      undo: ui.undo,
+      restart: ui.restart,
+      goalBar: wideLayout()
+        ? ui.goals.querySelector<HTMLElement>('.goal.main')
+        : ui.noteToggle,
+      note: wideLayout() ? null : ui.top.querySelector<HTMLElement>('.note'),
+    }),
+    boardCenter: () => diorama.boardCenterOnScreen(),
+    cellScreen: (cell) => diorama.toScreen(diorama.cellPosition(cell, 0.3)),
+    refreshTray: renderTray,
+    refreshTargets,
+  },
+  lane,
+  spotlight,
+  hand
+);
+diorama.onTick(() => guide.refresh(diorama.cameraVersion));
 
 /** "Pick a piece below": the hand shows where the tray is (playtest 2026-12-09). */
 function pointAtTray(): void {
-  tapDemo(ui.tray, false);
-}
-
-window.addEventListener('resize', () => {
-  if (tapAim) tapDemo(tapAim.el, tapAim.loop);
-});
-
-function armLifeTip(): void {
-  clearTimeout(tipTimer);
-  if (!ui.lifeTip.hidden) return;
-  tipTimer = window.setTimeout(() => {
-    if (coachStep === 'live' && !busy) lifeTip(true);
-  }, LIFE_TIP.idleMs);
-}
-
-/** First run only: where to start, then the tip over Bring to life. */
-function advanceCoach(event: 'start' | 'placed' | 'changed' | 'lived'): void {
-  if (coachStep === 'place' && event === 'start') {
-    if (actions.length > 0) {
-      coachStep = 'live';
-      armLifeTip();
-    } else {
-      nudgeTool = 'water';
-      coach('Drag Water to the meadow next to the spring.');
-    }
-    return;
-  }
-  if (coachStep === 'place' && event === 'placed') {
-    coachStep = 'live';
-    if (nudgeTool === 'water') nudgeTool = null;
-    coach(null);
-  }
-  if (coachStep === 'live' && (event === 'placed' || event === 'changed')) {
-    if (event === 'placed') tipPieces += 1;
-    const result = evaluate(puzzle, state.board);
-    const goalMet = result.main || result.stars.some(Boolean);
-    if (goalMet || tipPieces >= LIFE_TIP.afterPieces) lifeTip(true);
-    else armLifeTip();
-    return;
-  }
-  if (coachStep === 'live' && event === 'lived') {
-    coachStep = 'done';
-    lifeTip(false);
-    try {
-      localStorage.setItem(COACH_KEY, '1');
-    } catch {
-      // Private mode: the coach shows again next time, which is fine.
-    }
-  }
+  hand.show(
+    {
+      kind: 'tap',
+      to: () => elementCenter(ui.tray),
+    },
+    1
+  );
 }
 
 /** Actions at the last Bring to life; the button breathes when they differ. */
 let livedActions = '';
 
-function syncLifeReady(): void {
-  ui.life.classList.toggle(
-    'ready',
-    !busy && actions.length > 0 && JSON.stringify(actions) !== livedActions
-  );
+function lifeReady(): boolean {
+  return !busy && actions.length > 0 && JSON.stringify(actions) !== livedActions;
 }
 
 // ---------------------------------------------------------------- render UI
@@ -613,8 +522,8 @@ function startCelebration(result: Result): void {
   const perfect = earned === result.stars.length;
   celebrating = true;
   if (perfect) {
-    nudgeTool = null;
-    coach(null);
+    hintTool = null;
+    lane.clear('hint');
     renderTray();
   }
 
@@ -689,9 +598,10 @@ function renderTray(): void {
     ...tools.map((t) => {
       const b = document.createElement('button');
       b.type = 'button';
-      b.className = nudgeTool === t ? 'tool nudge' : 'tool';
+      b.className = nudgeTool() === t ? 'tool nudge' : 'tool';
+      b.dataset.tool = t;
       const left = remaining(puzzle, state, t);
-      b.disabled = left <= 0 || busy;
+      b.disabled = left <= 0 || busy || !guide.canSelect(t);
       b.setAttribute('aria-pressed', String(tool === t));
       b.setAttribute('aria-label', `${TOOL_LABEL[t]} (${left} left)`);
       b.title = TOOL_LABEL[t];
@@ -703,6 +613,7 @@ function renderTray(): void {
       b.append(icon, count);
       b.addEventListener('click', () => {
         if (pieceDrag?.moved) return; // a drag just dropped this piece
+        if (tool === t && guide.guidedTargets(t)) return;
         selectTool(tool === t ? null : t);
       });
       b.addEventListener('pointerdown', (e) => startPieceDrag(e, t, b));
@@ -712,7 +623,18 @@ function renderTray(): void {
   ui.undo.disabled = busy || actions.length === 0;
   ui.restart.disabled = busy || actions.length === 0;
   ui.life.disabled = busy;
-  syncLifeReady();
+  // The run needs the room: Bring to life and its speed switch fill the row.
+  ui.help.hidden = busy;
+  guide.refresh();
+}
+
+function placementTargets(t: Tool): number[] {
+  return guide.guidedTargets(t) ?? targets(puzzle, state, t);
+}
+
+function refreshTargets(): void {
+  hoverCell = null;
+  diorama.setHighlights(tool ? placementTargets(tool) : (guide.guidedTargets(null) ?? []));
 }
 
 function selectTool(next: Tool | null): void {
@@ -720,15 +642,22 @@ function selectTool(next: Tool | null): void {
     setNote(false);
     if (editor?.isPainting()) editor.clearBrush();
   }
+  const before = tool;
   tool = next && remaining(puzzle, state, next) > 0 ? next : null;
-  if (tool && tapAim?.el === ui.tray)
-    tapDemo(ui.lifeTip.hidden ? null : ui.life);
-  if (tool && tool === nudgeTool && coachStep === 'done') {
-    nudgeTool = null; // the hint did its job
-    coach(null);
+  if (tool && tool !== before) {
+    lane.toolPicked();
+    clearTimeout(goalTimer);
+    diorama.flagProps([]);
+    labels.forEach((l) => l.el.classList.remove('lit'));
   }
-  diorama.setHighlights(tool ? targets(puzzle, state, tool) : []);
+  if (tool && hand.active) hand.hide(); // the tray was found; the tour takes over
+  if (tool && tool === hintTool) {
+    hintTool = null; // the hint did its job
+    lane.clear('hint');
+  }
+  refreshTargets();
   renderTray();
+  if (tool !== before) guide.toolChanged();
 }
 
 function showResult(result: Result | null): void {
@@ -751,8 +680,8 @@ function maybeHint(result: Result): void {
   missedRuns += 1;
   if (missedRuns < 2 || hintShown || !puzzle.hint) return;
   hintShown = true;
-  nudgeTool = puzzle.hint.tool;
-  coach(`Hint: ${puzzle.hint.text}`);
+  hintTool = puzzle.hint.tool;
+  lane.set({ kind: 'hint', text: `Hint: ${puzzle.hint.text}` });
   renderTray();
 }
 
@@ -766,7 +695,8 @@ function scheduleSave(lived: boolean): Promise<Result | null> {
       return saved.result;
     } catch (error) {
       console.warn('save failed', error);
-      if (lived) toast('Could not save. Your village stays on this device.');
+      if (lived)
+        speak('save', 'Could not save. Your village stays on this device.', 3600);
       return null;
     }
   };
@@ -782,9 +712,9 @@ function commit(next: Action[], placed?: number): void {
   diorama.sync(state.board, placed);
   resetScene();
   showResult(null);
-  advanceCoach(placed !== undefined ? 'placed' : 'changed');
   if (tool && remaining(puzzle, state, tool) <= 0) tool = null;
   selectTool(tool);
+  guide.moved(placed === undefined ? undefined : actions.at(-1));
   void scheduleSave(false);
 }
 
@@ -797,7 +727,7 @@ function removeAt(cell: number): boolean {
   const n = taken.dropped.length;
   const extra = n ? ` (and ${n} piece${n > 1 ? 's' : ''} that needed it)` : '';
   commit(taken.actions);
-  toast(`${what} removed${extra}`);
+  speak('notice', `${what} removed${extra}`);
   return true;
 }
 
@@ -805,16 +735,23 @@ function removeAt(cell: number): boolean {
 function tapCell(cell: number, takeBack = true): void {
   if (busy) return;
   if (editor?.handleBoardTap(cell)) return;
+  // Shared by taps and drops. Outside the lesson, normal refusals and
+  // removing an existing piece still go through the engine below.
+  const allowed = guide.guidedTargets(tool);
+  if (allowed && !allowed.includes(cell)) {
+    refreshTargets();
+    return;
+  }
   if (!tool) {
     if (removeAt(cell)) return;
     // Fixed pieces name themselves; reeds and bushes just hop.
-    if (peekLabel(cell)) return;
+    if (lane.teaching || peekLabel(cell)) return;
     const c = state.board.cells[cell];
     if (c && (c.struct === 'bush' || c.ground === 'reeds')) {
       diorama.bounce(cell);
       return;
     }
-    toast('Pick a piece below', TAP_DEMO_MS);
+    speak('tip', 'Pick a piece below', 2600);
     pointAtTray();
     return;
   }
@@ -828,8 +765,9 @@ function tapCell(cell: number, takeBack = true): void {
       last && (last.t === 'strike' ? 'pickaxe' : last.tool) === tool;
     if (takeBack && sameKind && removeAt(cell)) return;
     diorama.refuse(cell);
+    if (lane.teaching) return;
     if (refusal === 'anchor') peekLabel(cell);
-    toast(REFUSAL_TEXT[refusal]);
+    guide.refused(tool, refusal);
     return;
   }
   apply(puzzle, state, action); // throws if the engine disagrees with check()
@@ -847,7 +785,7 @@ async function live(): Promise<void> {
   busy = true;
   livedActions = JSON.stringify(actions);
   selectTool(null);
-  lifeTip(false);
+  guide.runStarted();
   stopCelebration();
   setNote(false);
   ui.speed.hidden = false;
@@ -862,15 +800,16 @@ async function live(): Promise<void> {
   const savePromise = scheduleSave(true);
   busy = false;
   ui.labels.classList.remove('quiet');
-  advanceCoach('lived');
-  maybeHint(local);
+  const exit = blockedExit(puzzle, state.board, actions);
+  if (!exit) maybeHint(local);
   selectTool(tool);
   showResult(local);
   if (local.main) {
     startCelebration(local);
-  } else {
+  } else if (!exit) {
     showBlockers(state.board);
   }
+  guide.runEnded(local, exit);
   const server = await savePromise;
   if (
     server &&
@@ -883,21 +822,21 @@ async function live(): Promise<void> {
 
 async function shareShot(): Promise<void> {
   if (!onReddit()) {
-    toast('Sharing works inside Reddit');
+    speak('share', 'Sharing works inside Reddit');
     return;
   }
   if (!loggedIn()) {
-    toast('Log in to share your village');
+    speak('share', 'Log in to share your village');
     return;
   }
   ui.share.disabled = true;
   ui.celShare.disabled = true;
   try {
     await share(dayKey, diorama.capture());
-    toast('Shared as a comment');
+    speak('share', 'Shared as a comment');
   } catch (error) {
     console.warn('share failed', error);
-    toast('Sharing failed');
+    speak('share', 'Sharing failed', 3000);
   } finally {
     ui.share.disabled = false;
     ui.celShare.disabled = false;
@@ -993,8 +932,9 @@ function movePieceDrag(e: PointerEvent): void {
   if (cell === d.hover) return;
   d.hover = cell;
   // Over a free target only that cell glows; elsewhere every target does.
-  const free = targets(puzzle, state, d.tool);
+  const free = placementTargets(d.tool);
   diorama.setHighlights(cell !== null && free.includes(cell) ? [cell] : free);
+  guide.preview(d.tool, cell);
 }
 
 function endPieceDrag(e: PointerEvent, drop: boolean): void {
@@ -1002,13 +942,18 @@ function endPieceDrag(e: PointerEvent, drop: boolean): void {
   if (!d || e.pointerId !== d.id) return;
   d.ghost?.remove();
   d.button.classList.remove('lifted');
+  guide.preview(d.tool, null);
+  if (!d.moved) {
+    // A quick tap followed by a board tap must not also drop a drag.
+    pieceDrag = null;
+    return;
+  }
   // Keep the record until the click that follows pointerup has been ignored.
   window.setTimeout(() => {
     if (pieceDrag === d) pieceDrag = null;
   }, 0);
-  if (!d.moved) return;
   const cell = drop ? boardCellAt(e.clientX, e.clientY) : null;
-  if (cell === null || busy) {
+  if (cell === null || busy || !guide.canSelect(d.tool)) {
     selectTool(tool); // back to what was selected before the drag
     return;
   }
@@ -1070,6 +1015,24 @@ ui.canvas.addEventListener('pointermove', (e) => {
   drag.t = now;
 });
 
+/** Desktop: the piece in hand previews what it would do under the mouse. */
+ui.canvas.addEventListener('pointermove', (e) => {
+  if (e.pointerType !== 'mouse' || !tool || busy || drag || pieceDrag) return;
+  const cell = diorama.cellAt(e.clientX, e.clientY);
+  if (cell === hoverCell) return;
+  hoverCell = cell;
+  const free = placementTargets(tool);
+  diorama.setHighlights(cell !== null && free.includes(cell) ? [cell] : free);
+  guide.preview(tool, cell);
+});
+
+ui.canvas.addEventListener('pointerleave', (e) => {
+  if (e.pointerType !== 'mouse' || hoverCell === null || !tool) return;
+  hoverCell = null;
+  refreshTargets();
+  guide.preview(tool, null);
+});
+
 function endDrag(e: PointerEvent, allowTap: boolean): void {
   if (!drag || e.pointerId !== drag.id) return;
   const cur = drag;
@@ -1093,7 +1056,7 @@ function endDrag(e: PointerEvent, allowTap: boolean): void {
   if (allowTap && now - cur.t0 < 700) {
     const cell = diorama.cellAt(e.clientX, e.clientY);
     if (cell !== null) tapCell(cell);
-    else if (!busy) selectTool(null); // a tap beside the diorama puts the piece down
+    else if (!busy && !guide.guidedTargets(tool)) selectTool(null); // a tap beside the diorama puts the piece down
   }
 }
 
@@ -1123,6 +1086,7 @@ window.addEventListener('keydown', (e) => {
 });
 
 ui.life.addEventListener('click', () => void live());
+ui.help.addEventListener('click', () => guide.help());
 ui.noteToggle.addEventListener('click', () =>
   setNote(!ui.top.classList.contains('open'))
 );
@@ -1132,6 +1096,7 @@ ui.celClose.addEventListener('click', () => {
   ui.celebrate.hidden = true;
   // Restore compact Share control while keeping the 3D living afterglow active.
   ui.result.hidden = false;
+  guide.render();
 });
 
 // ---------------------------------------------------------------- start
@@ -1157,15 +1122,15 @@ async function start(): Promise<void> {
   ui.sceneLine.textContent = puzzle.scene;
   livedActions = JSON.stringify(actions);
   renderGoals(data.progress?.best ?? null);
-  // A fresh day opens with its goals in view; they fold on the first move.
-  setNote(actions.length === 0 && !data.progress?.best);
+  // Keep the first lesson's targets visible, especially on short phones.
+  setNote(!guide.introActive && actions.length === 0 && !data.progress?.best);
   diorama.sync(state.board);
   diorama.settleWater();
   buildLabels(state.board);
   resetScene();
-  advanceCoach('start');
   selectTool(null);
   diorama.relayout();
+  guide.begin({ ranBefore: Boolean(data.progress?.best) });
 
   if (import.meta.env.VITE_LOCAL_EDITOR === '1') {
     const { mountEditor } = await import('./editor/panel.ts');
@@ -1215,7 +1180,7 @@ async function start(): Promise<void> {
         if (brush) selectTool(null);
       },
       onLayoutChange: relayout,
-      notify: (text) => toast(text, 2200),
+      notify: (text) => speak('notice', text, 2200),
     });
     renderTray();
     diorama.relayout();

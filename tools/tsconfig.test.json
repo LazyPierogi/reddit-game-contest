@@ -7,10 +7,16 @@
       "node"
     ],
     "erasableSyntaxOnly": true,
-    "rootDir": "../src/shared"
+    "rootDir": "../src"
   },
   "include": [
-    "../src/shared/**/*.test.ts"
+    "../src/shared/**/*.test.ts",
+    "../src/client/onboarding/**/*.test.ts",
+    "../src/client/onboarding/geometry.ts",
+    "../src/client/onboarding/lane-model.ts",
+    "../src/client/onboarding/store.ts",
+    "../src/client/onboarding/content.ts",
+    "../src/client/onboarding/plan.ts"
   ],
   "references": [
     {

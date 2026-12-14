@@ -19,6 +19,8 @@ This is my entry for [Reddit's Daily Games Hackathon 2026](https://redditgameofd
 
 Undo, restart and Bring to life are free, as many times as you like. Only your best run counts, so trying things out never costs you anything. Drag the board to turn it and look from any side.
 
+On your first visit, a spotlight shows the goal, a useful piece and where to try it on today's board. Choose **Next** to start or **Skip tutorial** to play on your own. Tap **?** to see how the selected piece works. With no piece selected, **?** brings back the tour.
+
 ## Why the third star matters
 
 My first playable build was technically solid, and I'll be completely honest: it wasn't fun yet. Building a nice village was pleasant, but nothing clicked. What was missing was the moment when you suddenly see it.

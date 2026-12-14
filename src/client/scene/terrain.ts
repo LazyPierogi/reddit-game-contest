@@ -34,7 +34,13 @@ const SEAM = { depth: 0.032, width: 0.04, shade: 0.08, pillow: 0.026, crown: 0.0
 /** Colour inside a meadow cell: sunny top, deeper edges, large soft blotches. */
 const MEADOW = { sun: 0.4, edge: 0.12, blotch: 0.6, blotchScale: 0.55, grain: 0.35 };
 /** Sparse grass tufts on free meadow cells: share of cells, size range. */
-const TUFT = { share: 0.32, size: [1.05, 1.35] } as const;
+const TUFT = {
+  share: 0.32,
+  size: [1.05, 1.35],
+  /** Shadow-pass only: a tuft is so small that the shadow map's bias and blur
+   * swallow its shadow, so a hidden copy that casts it is drawn this much bigger. */
+  casterGrow: { width: 4, height: 3 },
+} as const;
 /** Cells per repeat of the meadow detail texture. */
 const DETAIL_CELLS = 2;
 /** Soft warm shadow on the backdrop, pushed away from the sun: size and
@@ -77,6 +83,8 @@ function blotch(x: number, z: number): number {
 
 /** One grass tuft: 3 plump smooth clay buds fanned in a cute crown. */
 const tuftGeometry = buildTuftGeometry;
+/** Draws nothing on screen (no colour, no depth); the mesh exists only to cast a shadow. */
+const TUFT_CASTER_MATERIAL = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
 
 /** Box-filtered occupancy of a per-cell field at a world point. Edges clamp. */
 function filtered(
@@ -201,6 +209,7 @@ export class Terrain {
   private readonly rim: number[];
   private readonly channel: Float32Array;
   private readonly tufts: THREE.InstancedMesh;
+  private readonly tuftCasters: THREE.InstancedMesh;
   private readonly shadow: THREE.Mesh;
 
   constructor(n: number) {
@@ -274,11 +283,17 @@ export class Terrain {
       n * n
     );
     this.tufts.count = 0;
-    this.tufts.castShadow = true;
     this.tufts.receiveShadow = true;
 
+    // Invisible stand-in for the shadow pass: the enlarged copy casts the shadow.
+    // (three tests layers against the main camera, so a shadow-only layer is not an option.)
+    this.tuftCasters = new THREE.InstancedMesh(this.tufts.geometry, TUFT_CASTER_MATERIAL, n * n);
+    this.tuftCasters.count = 0;
+    this.tuftCasters.castShadow = true;
+    this.tuftCasters.renderOrder = -1;
+
     this.shadow = this.contactShadow();
-    this.group.add(groundMesh, this.water.group, skirtMesh, this.tufts, this.shadow, this.footprint());
+    this.group.add(groundMesh, this.water.group, skirtMesh, this.tufts, this.tuftCasters, this.shadow, this.footprint());
     this.rebuildGround();
   }
 
@@ -308,6 +323,7 @@ export class Terrain {
     const up = new THREE.Vector3(0, 1, 0);
     const at = new THREE.Vector3();
     const size = new THREE.Vector3();
+    const grown = new THREE.Vector3();
     let count = 0;
     for (let i = 0; i < this.n * this.n; i++) {
       const c = i % this.n;
@@ -323,11 +339,20 @@ export class Terrain {
       // so tufts always show their charming 3-petal silhouette (never edge-on).
       q.setFromAxisAngle(up, Math.PI * 0.25 + (hash(c + 2, r + 7) - 0.5) * 0.75);
       size.setScalar(TUFT.size[0] + hash(c + 4, r + 1) * (TUFT.size[1] - TUFT.size[0]));
-      this.tufts.setMatrixAt(count++, m.compose(at, q, size));
+      this.tufts.setMatrixAt(count, m.compose(at, q, size));
+      grown.set(
+        size.x * TUFT.casterGrow.width,
+        size.y * TUFT.casterGrow.height,
+        size.z * TUFT.casterGrow.width
+      );
+      this.tuftCasters.setMatrixAt(count++, m.compose(at, q, grown));
     }
     this.tufts.count = count;
     this.tufts.instanceMatrix.needsUpdate = true;
     this.tufts.computeBoundingSphere();
+    this.tuftCasters.count = count;
+    this.tuftCasters.instanceMatrix.needsUpdate = true;
+    this.tuftCasters.computeBoundingSphere();
   }
 
   /** Lays the soft floor shadow away from the sun (a world-space position). */

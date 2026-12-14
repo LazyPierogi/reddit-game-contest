@@ -32,7 +32,7 @@ export default defineConfig([
   },
   {
     extends: [js.configs.recommended, ...tseslint.configs.recommended],
-    files: ['src/shared/**/*.test.ts'],
+    files: ['src/shared/**/*.test.ts', 'src/client/onboarding/**/*.test.ts'],
     languageOptions: {
       ecmaVersion: 2023,
       globals: globals.node,
@@ -45,7 +45,7 @@ export default defineConfig([
   {
     extends: [js.configs.recommended, ...tseslint.configs.recommended],
     files: ['src/client/**/*.{ts,tsx}'],
-    ignores: ['src/server/**/*.{ts,tsx}'],
+    ignores: ['src/server/**/*.{ts,tsx}', 'src/client/onboarding/**/*.test.ts'],
     languageOptions: {
       ecmaVersion: 2023,
       globals: globals.browser,
@@ -80,7 +80,7 @@ export default defineConfig([
   },
   {
     // node:test's describe/it return promises the runner awaits.
-    files: ['src/shared/**/*.test.ts'],
+    files: ['src/shared/**/*.test.ts', 'src/client/onboarding/**/*.test.ts'],
     rules: { '@typescript-eslint/no-floating-promises': 'off' },
   },
 ]);

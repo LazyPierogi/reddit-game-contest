@@ -7,6 +7,7 @@ declare module '*.webp' {
 declare module '*.css' {}
 
 interface ImportMetaEnv {
+  readonly DEV: boolean;
   readonly VITE_LOCAL_EDITOR?: string;
 }
 
