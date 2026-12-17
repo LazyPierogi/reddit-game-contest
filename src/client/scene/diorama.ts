@@ -131,6 +131,7 @@ export class Diorama {
   };
   /** Lazy golden fireflies drifting over the night board (GPU overlay). */
   private fireflies: NightFireflies | null = null;
+  private fireflyOverlay: THREE.Object3D[] = [];
   /** Gate props whose doors are up, unmasked from the static batch. */
   private raisedGates = new Set<THREE.Object3D>();
   private readonly world = new THREE.Group();
@@ -346,6 +347,7 @@ export class Diorama {
       (this.canvasRect.height || window.innerHeight) * this.renderer.getPixelRatio()
     );
     this.world.add(this.fireflies.points);
+    this.fireflyOverlay = [this.fireflies.points];
     this.waterOverlayDirty = true;
     const s = this.sun.shadow.camera;
     s.left = s.bottom = -n * 0.74;
@@ -1459,15 +1461,18 @@ export class Diorama {
       this.maskedProps.size === 0;
     const overlayMeshes = allowStaticCache ? this.getWaterOverlays() : undefined;
     const overlayScissorCss = allowStaticCache
-      ? hasHighlights || hasFireflies
+      ? hasHighlights
         ? scissorCss
         : this.waterScissorCss()
       : null;
+    const postOverlays =
+      allowStaticCache && hasFireflies ? this.fireflyOverlay : undefined;
     this.studio.render(this.scene, this.camera, this.boardSize, {
       depthDirty: this.depthDirty,
       scissorCss,
       overlayMeshes,
       overlayScissorCss,
+      postOverlays,
       allowStaticCache,
     });
     this.depthDirty = false;
@@ -1486,9 +1491,6 @@ export class Diorama {
     collectRings(this.propsGroup);
     collectRings(this.actors);
     if (this.highlight && this.highlight.count > 0) out.push(this.highlight);
-    if (this.night && this.fireflies?.points.visible) {
-      out.push(this.fireflies.points);
-    }
     this.waterOverlayCache = out;
     this.waterOverlayDirty = false;
     return out;
@@ -2180,6 +2182,9 @@ function makeFireflies(boardSize: number): NightFireflies {
   const uniforms = {
     uTime: { value: 0 },
     uScale: { value: 1 },
+    tDepth: { value: null as THREE.Texture | null },
+    uInvResolution: { value: new THREE.Vector2(1, 1) },
+    uUseDepthTex: { value: 0 },
   };
   const mat = new THREE.ShaderMaterial({
     uniforms,
@@ -2204,8 +2209,15 @@ function makeFireflies(boardSize: number): NightFireflies {
       }
     `,
     fragmentShader: `
+      uniform sampler2D tDepth;
+      uniform vec2 uInvResolution;
+      uniform float uUseDepthTex;
       varying float vBlink;
       void main() {
+        if (uUseDepthTex > 0.5) {
+          float sceneDepth = texture2D(tDepth, gl_FragCoord.xy * uInvResolution).r;
+          if (gl_FragCoord.z > sceneDepth) discard;
+        }
         vec2 p = gl_PointCoord - 0.5;
         float r = length(p) * 2.0;
         if (r > 1.0) discard;
@@ -2216,9 +2228,12 @@ function makeFireflies(boardSize: number): NightFireflies {
         1.45, 2.05), vec3(1.25,
         2.55, 2.85), core);
         gl_FragColor = vec4(col, glow);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
       }
     `,
     transparent: true,
+    toneMapped: true,
     depthWrite: false,
     depthTest: true,
     blending: THREE.CustomBlending,

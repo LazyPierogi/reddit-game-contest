@@ -36,6 +36,12 @@ export type StudioRenderOpts = {
    */
   overlayMeshes?: readonly THREE.Object3D[] | undefined;
   overlayScissorCss?: ScreenRect | null | undefined;
+  /**
+   * Optional screen-space transparent overlays (e.g. night fireflies) drawn
+   * directly onto the canvas after `presentMat` in the static-cache path so
+   * they never widen `overlayScissorCss` or trigger full-board re-compositing.
+   */
+  postOverlays?: readonly THREE.Object3D[] | undefined;
   /** Disable static caching (e.g., capture(), highlight pulses, spinning mills). */
   allowStaticCache?: boolean | undefined;
 };
@@ -659,6 +665,47 @@ export class StudioPipeline {
     r.autoClear = prevAutoClear;
   }
 
+  /**
+   * Renders lightweight transparent overlays (such as night fireflies) directly
+   * onto the presented canvas with manual `sceneTarget.depthTexture` occlusion.
+   */
+  private renderPostOverlays(
+    camera: THREE.PerspectiveCamera,
+    postOverlays: readonly THREE.Object3D[] | undefined
+  ): void {
+    if (!postOverlays || postOverlays.length === 0) return;
+    const r = this.renderer;
+    const depthTex = this.sceneTarget.depthTexture;
+    const invW = 1 / this.width;
+    const invH = 1 / this.height;
+    const mats: THREE.ShaderMaterial[] = [];
+
+    for (const o of postOverlays) {
+      this.overlayScene.children.push(o);
+      const mat = (o as THREE.Points).material;
+      if (mat instanceof THREE.ShaderMaterial && mat.uniforms.uUseDepthTex) {
+        mat.uniforms.uUseDepthTex.value = 1;
+        if (mat.uniforms.tDepth) mat.uniforms.tDepth.value = depthTex;
+        if (mat.uniforms.uInvResolution) {
+          (mat.uniforms.uInvResolution.value as THREE.Vector2).set(invW, invH);
+        }
+        mats.push(mat);
+      }
+    }
+
+    const prevAutoUpdate = this.overlayScene.matrixWorldAutoUpdate;
+    this.overlayScene.matrixWorldAutoUpdate = false;
+    r.render(this.overlayScene, camera);
+    this.stats.calls += r.info.render.calls;
+    this.stats.triangles += r.info.render.triangles;
+    this.overlayScene.matrixWorldAutoUpdate = prevAutoUpdate;
+    this.overlayScene.children.length = 0;
+
+    for (const mat of mats) {
+      mat.uniforms.uUseDepthTex!.value = 0;
+    }
+  }
+
   /** Renders `scene` through the miniature studio pipeline to the canvas. */
   render(
     scene: THREE.Scene,
@@ -670,6 +717,7 @@ export class StudioPipeline {
     const depthDirty = opts?.depthDirty ?? true;
     const sc = opts?.scissorCss ?? null;
     const overlays = opts?.overlayMeshes;
+    const postOverlays = opts?.postOverlays;
     const waterSc = opts?.overlayScissorCss ?? sc;
     const canStatic =
       this.isWebGL2 &&
@@ -717,6 +765,7 @@ export class StudioPipeline {
         r.setScissorTest(true);
       }
       r.render(this.quadScene, this.quadCam);
+      this.renderPostOverlays(camera, postOverlays);
       if (sc) r.setScissorTest(false);
       r.autoClear = prevAutoClear;
       return;
@@ -727,11 +776,18 @@ export class StudioPipeline {
       const prevAutoClear = r.autoClear;
       // 1. Render opaque-only scene into MSAA sceneTarget (populates color + resolved depth).
       const prevVis = overlays.map((o) => o.visible);
+      const prevPostVis = postOverlays?.map((o) => o.visible);
       for (const o of overlays) o.visible = false;
+      if (postOverlays) {
+        for (const o of postOverlays) o.visible = false;
+      }
       r.setRenderTarget(this.sceneTarget);
       r.clear();
       r.render(scene, camera);
       for (let i = 0; i < overlays.length; i++) overlays[i]!.visible = prevVis[i]!;
+      if (postOverlays && prevPostVis) {
+        for (let i = 0; i < postOverlays.length; i++) postOverlays[i]!.visible = prevPostVis[i]!;
+      }
 
       this.updateCameraUniforms(camera, boardSize);
       r.autoClear = false;
@@ -781,6 +837,7 @@ export class StudioPipeline {
         r.setScissorTest(true);
       }
       r.render(this.quadScene, this.quadCam);
+      this.renderPostOverlays(camera, postOverlays);
       if (sc) r.setScissorTest(false);
       r.autoClear = prevAutoClear;
 
