@@ -137,16 +137,26 @@ body.night {
   align-items: center;
   gap: 9px;
   width: 100%;
-  min-height: 42px;
-  padding: 6px 10px 6px 12px;
-  border-radius: 12px;
-  border: 1px solid var(--line);
-  background: rgba(251, 245, 230, 0.94);
-  box-shadow: 0 2px 6px rgba(80, 60, 30, 0.1);
+  min-height: 50px;
+  padding: 8px 10px 8px 11px;
+  border-radius: 14px;
+  border: 2px solid var(--roof);
+  background: #fffcf4;
+  box-shadow: 0 3px 10px rgba(120, 56, 30, 0.16);
   color: var(--ink);
-  font: 600 13.5px/1.25 var(--font);
+  font: 700 15.5px/1.22 var(--font);
   text-align: left;
   cursor: pointer;
+}
+
+.summary[data-state='yes'] {
+  border-color: var(--leaf);
+  background: #f4faee;
+}
+
+.summary[data-state='no'] {
+  border-color: var(--roof);
+  background: #fff5f1;
 }
 
 .summary:focus-visible {
@@ -156,24 +166,28 @@ body.night {
 
 .sum-mark {
   flex: none;
-  width: 16px;
-  height: 16px;
-  border: 2px solid var(--ink-soft);
-  border-radius: 4px;
-  font-size: 12px;
-  line-height: 12px;
-  font-weight: 700;
+  width: 26px;
+  height: 26px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  font-size: 20px;
+  line-height: 1;
+  font-weight: 800;
   text-align: center;
 }
 
 .summary[data-state='yes'] .sum-mark {
-  color: var(--leaf);
-  border-color: var(--leaf);
+  background: var(--leaf);
+  color: #fffaf0;
+  font-size: 15px;
 }
 
 .summary[data-state='no'] .sum-mark {
-  color: var(--roof);
-  border-color: var(--roof);
+  background: var(--roof);
+  color: #fffaf0;
+  font-size: 14px;
 }
 
 .sum-text {
@@ -310,6 +324,11 @@ body.night {
   opacity: 0.8;
 }
 
+.note-block.required h2 {
+  color: var(--roof);
+  font-weight: 700;
+}
+
 .note-block.bonus {
   margin-top: 8px;
   padding-top: 7px;
@@ -345,15 +364,30 @@ body.night {
 }
 
 .goal.main {
-  font-weight: 600;
-  font-size: 14px;
+  align-items: center;
+  gap: 9px;
+  margin-top: 2px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 2px solid var(--roof);
+  background: #fffcf4;
+  box-shadow: 0 2px 7px rgba(120, 56, 30, 0.12);
+  color: var(--ink);
+  font-weight: 700;
+  font-size: 16px;
+  line-height: 1.25;
 }
 
 .goal.main .mark {
-  border: 2px solid var(--ink-soft);
-  border-radius: 4px;
-  line-height: 12px;
-  font-size: 13px;
+  width: 26px;
+  height: 26px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  line-height: 1;
+  font-size: 20px;
+  font-weight: 800;
 }
 
 .goal.bonus .mark {
@@ -361,9 +395,15 @@ body.night {
   color: var(--ink-soft);
 }
 
-.goal[data-state='yes'] .mark {
-  color: var(--leaf);
+.goal.main[data-state='yes'] {
   border-color: var(--leaf);
+  background: #f4faee;
+}
+
+.goal.main[data-state='yes'] .mark {
+  background: var(--leaf);
+  color: #fffaf0;
+  font-size: 15px;
 }
 
 .goal.bonus[data-state='yes'] .mark {
@@ -379,9 +419,16 @@ body.night {
   opacity: 0.65;
 }
 
-.goal.main[data-state='no'] .mark {
-  color: var(--roof);
+.goal.main[data-state='no'] {
+  opacity: 1;
   border-color: var(--roof);
+  background: #fff5f1;
+}
+
+.goal.main[data-state='no'] .mark {
+  background: var(--roof);
+  color: #fffaf0;
+  font-size: 14px;
 }
 
 .bottom {
@@ -1511,6 +1558,18 @@ body.night {
 
   .note .goal {
     padding: 1px 0;
+  }
+
+  .note .goal.main {
+    padding: 5px 8px;
+    font-size: 14.5px;
+    gap: 7px;
+  }
+
+  .note .goal.main .mark {
+    width: 22px;
+    height: 22px;
+    font-size: 17px;
   }
 
   .note .note-block.bonus {

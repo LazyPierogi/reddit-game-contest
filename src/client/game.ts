@@ -445,7 +445,7 @@ function lifeReady(): boolean {
 
 // ---------------------------------------------------------------- render UI
 
-/** One line on the note: a box for the required goal, a star for each bonus. */
+/** One line on the note: a target for the required goal, a star for each bonus. */
 function goalLine(g: Goal, ok: boolean | null, isMain: boolean): HTMLLIElement {
   const li = document.createElement('li');
   li.className = isMain ? 'goal main' : 'goal bonus';
@@ -453,7 +453,7 @@ function goalLine(g: Goal, ok: boolean | null, isMain: boolean): HTMLLIElement {
   const mark = document.createElement('span');
   mark.className = 'mark';
   mark.setAttribute('aria-hidden', 'true');
-  if (isMain) mark.textContent = ok === null ? '' : ok ? '✓' : '✕';
+  if (isMain) mark.textContent = ok === null ? '🎯' : ok ? '✓' : '✕';
   else mark.textContent = ok ? '★' : '☆';
   const text = document.createElement('span');
   text.textContent = g.text;
@@ -589,7 +589,7 @@ function startCelebration(result: Result): void {
 function renderGoals(result: Result | null): void {
   const main = result ? result.main : null;
   ui.noteToggle.dataset.state = main === null ? 'idle' : main ? 'yes' : 'no';
-  ui.sumMark.textContent = main === null ? '' : main ? '✓' : '✕';
+  ui.sumMark.textContent = main === null ? '🎯' : main ? '✓' : '✕';
   ui.sumText.textContent = puzzle.main.text;
   ui.sumStars.replaceChildren(
     ...puzzle.stars.map((_, k) => {
