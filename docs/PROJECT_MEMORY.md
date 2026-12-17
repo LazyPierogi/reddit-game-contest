@@ -87,7 +87,7 @@
 - Spike questions (feasibility, sharing, performance, daily content): see [HANDOFF_TECH_SPIKE.md](HANDOFF_TECH_SPIKE.md).
 - Playtest the Trick of the Day puzzles on a phone in Reddit (replaces the paper playtest). Watch: does each trick feel fair? #8 "The spring house" (new 2026-12-08) has not been played by anyone yet.
 - Reddit-native hooks to use: Devvit Journeys, flair, comments, streaks, snoovatars.
-- Week 2 verbs: should a bridge stand only over flowing water? Today it may stand on a puddle, which the solver never tries (matters only with sheep). Landings, fences and lanterns now count as plan pieces in `openness`; confirm that is the plan count Mario wants. New in-game copy (tool lessons, goal rules) needs a `mario-voice` pass. Art pass for the new props (the lantern glow is small; the raised gate door pokes above the roof).
+- Week 2 verbs: should a bridge stand only over flowing water? Today it may stand on a puddle, which the solver never tries (matters only with sheep). Landings, fences and lanterns now count as plan pieces in `openness`; confirm that is the plan count Mario wants. New in-game copy (tool lessons, goal rules) needs a `mario-voice` pass. Art pass for the new props (the raised gate door pokes above the roof).
 
 ## Maintenance Notes
 
