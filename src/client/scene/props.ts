@@ -34,7 +34,8 @@ export type PropSpec = {
   who: string | null;
   seed: number;
   /** Mill gate: world directions (bit 0 +z, 1 +x, 2 -z, 3 -x) that hold a
-   *  mill. Landing: 1 where a walker boards Mario's boat, 2 where one gets off. */
+   *  mill. Fence: its neighbours and wickets (see fence()). Landing: 1 where a walker boards Mario's boat, 2 where one
+   *  gets off. */
   links?: number;
 };
 
@@ -1210,28 +1211,126 @@ function lantern(): THREE.Group {
   return group(...parts);
 }
 
+/** Fence shape, in cells. The rails run round the rim of the cell. */
+const FENCE = {
+  rails: [0.13, 0.27],
+  post: { h: 0.36, r: 0.038 },
+  /** How far in from the cell centre the rim runs (0.5 is the cell edge). */
+  rim: 0.43,
+  /** Wicket half-width; a post stands at each side. */
+  wicket: 0.15,
+} as const;
+
+/** World direction 0 +z, 1 +x, 2 -z, 3 -x, as a unit step. */
+const STEP: readonly (readonly [number, number])[] = [
+  [0, 1],
+  [1, 0],
+  [0, -1],
+  [-1, 0],
+];
+
 /**
- * Fence: two posts, two rails and a wicket in the middle, along x. Sheep stop
- * here; people open the wicket.
+ * Fence: a fenced plot. Posts and two rails run round the rim of the cell,
+ * and neighbouring fences merge into one plot with one rim, like a real pen,
+ * so the plot is what sheep cannot cross. `links`:
+ * - bits 0-3: a fence in world direction d (0 +z, 1 +x, 2 -z, 3 -x), so no
+ *   rim on that side;
+ * - bits 4-7: a fence on the diagonal between d and d+1 (inner corners);
+ * - bits 8-11: a wall in direction d, which closes that side instead;
+ * - bits 12-15: a wicket on side d, where a walk crosses the fence;
+ * - bits 16-19: a gap on side d, no rails (the fold's way out for the sheep).
  */
-function fence(seed: number): THREE.Group {
+function fence(seed: number, links: number): THREE.Group {
+  return group(...fenceRim(seed, links));
+}
+
+/** The posts, rails and gates of a fenced plot's rim (see fence()). */
+function fenceRim(seed: number, links: number): THREE.Object3D[] {
   const rnd = random(seed * 31 + 7);
+  const F = FENCE;
   const wood = (k: number) => (k % 2 ? PALETTE.wood : 0xdcab7a);
   const parts: THREE.Object3D[] = [];
-  for (const x of [-0.42, 0.42, -0.18, 0.18]) {
-    parts.push(part(cyl(0.035, 0.04, 0.36, 8), PALETTE.woodDark, x, 0.18, 0, [0, 0, jitter(rnd, 0.04)]));
-    parts.push(part(blob(0.04), wood(1), x, 0.36, 0));
+  const has = (bit: number) => (links & (1 << bit)) !== 0;
+  const fenceAt = (d: number) => has(d);
+  const diagonal = (d: number, t: number) => has(4 + (t === (d + 1) % 4 ? d : t));
+  const side = (d: number) => !fenceAt(d) && !has(8 + d);
+  const post = (x: number, z: number) => {
+    parts.push(
+      part(cyl(F.post.r * 0.9, F.post.r, F.post.h, 8), PALETTE.woodDark, x, F.post.h / 2, z, [jitter(rnd, 0.04), 0, jitter(rnd, 0.04)]),
+      part(blob(F.post.r * 1.05), wood(1), x, F.post.h, z)
+    );
+  };
+  for (const d of [0, 1, 2, 3]) {
+    if (!side(d)) continue;
+    const [nx, nz] = STEP[d]!;
+    const [tx, tz] = STEP[(d + 1) % 4]!;
+    const at = (u: number): [number, number] => [nx * F.rim + tx * u, nz * F.rim + tz * u];
+    /** Where the side ends toward tangent `t` (sign s), and its post. */
+    const end = (t: number, s: number): number => {
+      if (fenceAt(t)) {
+        // An inner corner reaches into the next cell to meet the rim there;
+        // a straight run meets the next fence's side on the shared edge.
+        const inner = diagonal(d, t);
+        const u = inner ? 1 - F.rim : 0.5;
+        if (inner ? d % 2 === 0 : t < 2) post(...at(s * u));
+        return u;
+      }
+      // An outer corner: one post, drawn by one of its two sides.
+      if (d % 2 === 0 || !side(t)) post(...at(s * F.rim));
+      return F.rim;
+    };
+    const hi = end((d + 1) % 4, 1);
+    const lo = end((d + 3) % 4, -1);
+    const rail = (a: number, b: number) => {
+      const [x, z] = at((a + b) / 2);
+      const len = b - a;
+      for (const y of F.rails) {
+        const g = d % 2 ? rbox(0.035, 0.04, len, 0.012) : rbox(len, 0.04, 0.035, 0.012);
+        parts.push(part(g, wood(0), x, y + jitter(rnd, 0.01), z));
+      }
+    };
+    // The fold's way out: the rim breaks off, a plain gap between the corner
+    // posts, so the player sees the pen is not shut yet (Mario: no gate there).
+    if (has(16 + d)) continue;
+    if (!has(12 + d)) {
+      post(...at((hi - lo) / 2));
+      rail(-lo, hi);
+      continue;
+    }
+    const w = F.wicket;
+    post(...at(-w));
+    post(...at(w));
+    rail(-lo, -w);
+    rail(w, hi);
+    // The leaf: pickets on a frame with a latch, hung on the post at -w.
+    // Turning it by `sign` about y swings it into the plot.
+    const pieces = new THREE.Group();
+    const [hx, hz] = at(-w);
+    const local = (u: number): [number, number] => [tx * u, tz * u];
+    for (let k = 0; k < 4; k++) {
+      const [x, z] = local(((2 * w) * (k + 0.5)) / 4);
+      const g = d % 2 ? rbox(0.03, 0.28, 0.055, 0.012) : rbox(0.055, 0.28, 0.03, 0.012);
+      pieces.add(part(g, wood(k), x, 0.18, z));
+    }
+    for (const y of [0.12, 0.26]) {
+      const [x, z] = local(w);
+      const g = d % 2 ? rbox(0.035, 0.035, 2 * w - 0.02, 0.01) : rbox(2 * w - 0.02, 0.035, 0.035, 0.01);
+      pieces.add(part(g, PALETTE.woodDark, x, y, z));
+    }
+    const [lx, lz] = local(2 * w - 0.04);
+    pieces.add(part(blob(0.022), PALETTE.gold, lx, 0.2, lz));
+    // Baked into a mesh or two: a moving leaf stays out of the static batch.
+    const leaf = bake(pieces);
+    leaf.position.set(hx, 0, hz);
+    // A small turn moves the tangent by (tz, -tx); inward is -n.
+    const sign = Math.sign(-(tz * nx - tx * nz)) || 1;
+    // A wicket swings open as people come near (Diorama.swingWicket).
+    leaf.name = 'fenceWicket';
+    leaf.userData.side = d;
+    leaf.userData.sign = sign;
+    parts.push(leaf);
   }
-  for (const y of [0.13, 0.27])
-    for (const sx of [-1, 1])
-      parts.push(part(rbox(0.26, 0.04, 0.035, 0.012), wood(0), sx * 0.3, y + jitter(rnd, 0.01), 0));
-  // Wicket: pickets on a frame, with a latch.
-  for (let k = 0; k < 4; k++)
-    parts.push(part(rbox(0.055, 0.28, 0.03, 0.012), wood(k), -0.12 + k * 0.08, 0.18, 0.01));
-  parts.push(part(rbox(0.32, 0.035, 0.035, 0.01), PALETTE.woodDark, 0, 0.12, 0.03));
-  parts.push(part(rbox(0.32, 0.035, 0.035, 0.01), PALETTE.woodDark, 0, 0.26, 0.03));
-  parts.push(part(blob(0.022), PALETTE.gold, 0.12, 0.2, 0.05));
-  return group(...parts);
+  return parts;
 }
 
 /** Landing shape. The bank side is -z, the water side +z. */
@@ -1318,8 +1417,13 @@ function flagCloth(color: number): THREE.MeshStandardMaterial {
   return m;
 }
 
-/** Sheepfold: a little stone hut with a thatch roof and a low pen rail. */
-function fold(seed: number): THREE.Group {
+/**
+ * Sheepfold: a little stone hut with a thatch roof, a door, a hay bale and a
+ * trough. No pen of its own: the player builds the pen, so the flock starts
+ * free (Mario, 2026-12-17). Once a fence stands beside it, the fold joins
+ * that plot's rim, with a gap on each side the sheep can leave by.
+ */
+function fold(seed: number, links: number): THREE.Group {
   const rnd = random(seed * 13 + 3);
   const stone = painted('masonry', 0xf3ead9, 1.3);
   const parts: THREE.Object3D[] = [
@@ -1327,38 +1431,92 @@ function fold(seed: number): THREE.Group {
     part(rbox(0.6, 0.12, 0.54, 0.08), thatchMaterial(), -0.12, 0.42, -0.16, [0, 0, 0.02]),
     part(blob(0.17), thatchMaterial(), -0.12, 0.5, -0.16),
     part(rbox(0.16, 0.24, 0.04, 0.03), PALETTE.woodDark, -0.12, 0.12, 0.07),
+    part(rbox(0.18, 0.11, 0.12, 0.04), 0xe8d9a0, 0.27, 0.055, 0.14, [0, 0.3 + jitter(rnd, 0.1), 0]),
+    part(rbox(0.1, 0.06, 0.24, 0.02), PALETTE.woodDark, 0.3, 0.03, -0.24),
   ];
-  // Pen rail around the front.
-  for (const [x, z] of [[-0.42, 0.42], [0, 0.42], [0.42, 0.42], [0.42, 0], [0.42, -0.42]] as const)
-    parts.push(part(cyl(0.03, 0.035, 0.26, 7), PALETTE.woodDark, x, 0.13, z, [0, 0, jitter(rnd, 0.05)]));
-  parts.push(part(rbox(0.84, 0.035, 0.035, 0.01), PALETTE.wood, 0, 0.2, 0.42));
-  parts.push(part(rbox(0.035, 0.035, 0.84, 0.01), PALETTE.wood, 0.42, 0.2, 0));
-  parts.push(part(blob(0.07), 0xe8d9a0, 0.2, 0.04, 0.2)); // hay
+  // Beside the player's fences the fold joins their plot: one rim round both.
+  if (links) parts.push(...fenceRim(seed, links));
   return group(...parts);
 }
 
-/** Barb's vegetable garden: three rows of cabbages in a timber frame. */
+/** Garden shape, in cells: two raised beds and a scarecrow between them. */
+const GARDEN = {
+  bed: { w: 0.62, d: 0.3, h: 0.08, x: -0.1, z: 0.2 },
+  /** Bed soil: the earth surface's speckled clay, tinted dark and damp. */
+  soil: { tint: 0x9a6f55, bump: 0.9 },
+  leaf: [0x7fb24a, 0x5f9a3a] as const,
+  heart: 0xc2dc86,
+  carrot: 0xe8853a,
+  scarecrow: { x: 0.38, z: 0 },
+} as const;
+
+/**
+ * Barb's vegetable garden: two raised beds in plank frames, cabbages in one
+ * and carrots in the other, and a little scarecrow, so it reads as a garden
+ * from far away and sits on the meadow like the other pieces.
+ */
 function garden(seed: number): THREE.Group {
   const rnd = random(seed * 17 + 5);
+  const G = GARDEN;
+  const { w, d, h, x: bx } = G.bed;
   const parts: THREE.Object3D[] = [];
-  for (const sx of [-1, 1]) {
-    parts.push(part(rbox(0.9, 0.06, 0.05, 0.015), PALETTE.wood, 0, 0.03, sx * 0.43));
-    parts.push(part(rbox(0.05, 0.06, 0.9, 0.015), PALETTE.wood, sx * 0.43, 0.03, 0));
-  }
-  for (const z of [-0.24, 0, 0.24])
-    for (const x of [-0.24, 0, 0.24]) {
-      const r = 0.075 + jitter(rnd, 0.012);
-      const c = part(blob(r), rnd() < 0.5 ? 0x8cbf4f : 0x6fa63c, x + jitter(rnd, 0.03), r * 0.7, z + jitter(rnd, 0.03));
-      c.scale.y = 0.8;
-      parts.push(c);
+  for (const sz of [-1, 1]) {
+    const z = sz * G.bed.z;
+    parts.push(part(rbox(w - 0.04, h, d - 0.04, 0.03), painted('earth', G.soil.tint, G.soil.bump), bx, h / 2, z));
+    for (const s of [-1, 1]) {
+      parts.push(part(rbox(w, h + 0.02, 0.035, 0.01), PALETTE.wood, bx, (h + 0.02) / 2, z + (s * d) / 2));
+      parts.push(part(rbox(0.035, h + 0.02, d, 0.01), PALETTE.woodDark, bx + (s * w) / 2, (h + 0.02) / 2, z));
     }
+  }
+  // Cabbages: a pale heart wrapped in curling outer leaves.
+  for (const k of [-1, 0, 1]) {
+    const cx = bx + k * 0.2 + jitter(rnd, 0.015);
+    const cz = -G.bed.z + jitter(rnd, 0.015);
+    const y = h + 0.03;
+    parts.push(part(blob(0.05), G.heart, cx, y + 0.03, cz));
+    for (let l = 0; l < 5; l++) {
+      const a = (l / 5) * Math.PI * 2 + rnd();
+      const leaf = part(blob(0.06), G.leaf[l % 2]!, cx + Math.cos(a) * 0.045, y + 0.01, cz + Math.sin(a) * 0.045, [0, -a, 0.5]);
+      leaf.scale.set(0.5, 0.45, 0.85);
+      parts.push(leaf);
+    }
+  }
+  // Carrots: orange shoulders in the soil, feathery green tops.
+  for (let k = 0; k < 4; k++) {
+    const cx = bx - 0.24 + k * 0.16;
+    const cz = G.bed.z + jitter(rnd, 0.03);
+    parts.push(part(cyl(0.028, 0.02, 0.04, 8), G.carrot, cx, h + 0.015, cz));
+    for (let t = 0; t < 3; t++) {
+      const a = (t - 1) * 0.45 + jitter(rnd, 0.1);
+      parts.push(part(cyl(0.008, 0.012, 0.1, 5), G.leaf[t % 2]!, cx + Math.sin(a) * 0.02, h + 0.08, cz, [jitter(rnd, 0.2), 0, a]));
+    }
+  }
+  // Scarecrow: post, arms in a shirt, a straw face and a hat.
+  const { x: sx, z: sz } = G.scarecrow;
+  parts.push(
+    part(cyl(0.018, 0.022, 0.5, 6), PALETTE.woodDark, sx, 0.25, sz),
+    part(rbox(0.035, 0.03, 0.3, 0.01), PALETTE.woodDark, sx, 0.38, sz),
+    part(rbox(0.09, 0.13, 0.14, 0.03), PALETTE.roof, sx, 0.35, sz),
+    part(blob(0.055), 0xe8d9a0, sx, 0.49, sz),
+    part(cyl(0.085, 0.085, 0.012, 12), PALETTE.roofAlt, sx, 0.535, sz),
+    part(cyl(0.035, 0.045, 0.05, 10), PALETTE.roofAlt, sx, 0.565, sz)
+  );
   return group(...parts);
 }
 
-/** A sheep: a fluffy cream body, dark face and legs. +x is the front. */
+/**
+ * Sheep coats, by flock index: a cream sheep with a dark face, then a
+ * black one with a white face. Legs stay dark on both.
+ */
+const SHEEP_COATS = [
+  { wool: 0xf6efe2, face: 0x4a3b33 },
+  { wool: 0x3b3436, face: 0xf3ebdd },
+] as const;
+
+/** A sheep: a fluffy body, a face of another shade, dark legs. +x is the front. */
 export function buildSheep(seed = 0): THREE.Group {
   const rnd = random(seed * 7 + 11);
-  const wool = 0xf6efe2;
+  const { wool, face } = SHEEP_COATS[seed % SHEEP_COATS.length]!;
   const dark = 0x4a3b33;
   const parts: THREE.Object3D[] = [];
   for (const [x, y, z, r] of [
@@ -1370,9 +1528,9 @@ export function buildSheep(seed = 0): THREE.Group {
     [-0.02, 0.27, 0, 0.09],
   ] as const)
     parts.push(part(blob(r + jitter(rnd, 0.008)), wool, x, y, z));
-  parts.push(part(blob(0.06), dark, 0.15, 0.23, 0));
+  parts.push(part(blob(0.06), face, 0.15, 0.23, 0));
   for (const sz of [-1, 1]) {
-    parts.push(part(blob(0.025), dark, 0.13, 0.27, sz * 0.06));
+    parts.push(part(blob(0.025), face, 0.13, 0.27, sz * 0.06));
     for (const x of [-0.07, 0.07])
       parts.push(part(cyl(0.018, 0.018, 0.12, 6), dark, x, 0.06, sz * 0.05));
   }
@@ -1578,13 +1736,13 @@ export function baseKind(spec: PropSpec): BaseKind | null {
     case 'wall':
     case 'fence':
     case 'fold':
-    case 'garden':
       return 'earth';
     case 'boulder':
     case 'lantern':
       return 'gravel';
     case 'bush':
     case 'reeds':
+    case 'garden':
       return 'lush';
     case 'tree':
     case 'oak':
@@ -1892,11 +2050,11 @@ function buildObject(spec: PropSpec): THREE.Object3D {
     case 'landing':
       return landing(spec.seed, spec.links ?? 0);
     case 'fence':
-      return fence(spec.seed);
+      return fence(spec.seed, spec.links ?? 0);
     case 'lantern':
       return lantern();
     case 'fold':
-      return fold(spec.seed);
+      return fold(spec.seed, spec.links ?? 0);
     case 'garden':
       return garden(spec.seed);
     case 'spring':

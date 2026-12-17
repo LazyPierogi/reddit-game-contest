@@ -7,8 +7,10 @@ import {
   litCells,
   neighbors,
   openGates,
+  stepper,
   boatStops,
   landingRoles,
+  fenceCrossings,
   type BoatStop,
   type LandingRole,
   walkable,
@@ -94,6 +96,11 @@ const easeOutBack = (t: number) => 1 + 2.4 * (t - 1) ** 3 + 1.4 * (t - 1) ** 2;
 const HOP = { height: 0.14, squash: 0.12, ms: 480 };
 /** Rustle when an actor brushes past reeds or a bush: tilt in radians. */
 const WIGGLE = { angle: 0.14, swings: 5, ms: 620 };
+/**
+ * A wicket as someone passes: it swings open into the plot, stands while
+ * they go through, then falls shut and rattles on its latch. Shares of `ms`.
+ */
+const WICKET_SWING = { angle: 1.45, ms: 1500, open: 0.25, shut: 0.6, rattle: 0.08 };
 
 const prefersReducedMotion = () =>
   window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -383,11 +390,12 @@ export class Diorama {
     const dist = flowDistances(board);
     const stops = boatStops(board);
     const roles = landingRoles(board, this.walks);
+    const wickets = fenceWickets(board, this.walks);
     let propsChanged = false;
 
     // Props: rebuild only cells whose look changed.
     board.cells.forEach((cell, i) => {
-      const spec = cell.struct ? specFor(board, i, cell, dist, stops, roles) : null;
+      const spec = cell.struct ? specFor(board, i, cell, dist, stops, roles, wickets) : null;
       const sig = spec ? propSignature(spec) : '';
       const old = this.props.get(i);
       if ((old?.sig ?? '') === sig) return;
@@ -831,6 +839,36 @@ export class Diorama {
         obj.rotation.z = z;
       }
     );
+  }
+
+  /** Swings the wicket on side `side` of fence cell `i` (see WICKET_SWING). */
+  swingWicket(i: number, side: number): void {
+    const obj = this.props.get(i)?.obj;
+    let leaf: THREE.Object3D | undefined;
+    obj?.traverse((o) => {
+      if (o.name === 'fenceWicket' && o.userData.side === side) leaf = o;
+    });
+    if (!leaf || leaf.userData.swinging || prefersReducedMotion()) return;
+    const gate = leaf;
+    const W = WICKET_SWING;
+    const sign = gate.userData.sign as number;
+    gate.userData.swinging = true;
+    void this.animateScaled(W.ms, (t) => {
+      let a: number;
+      if (t < W.open) a = easeOutBack(t / W.open);
+      else if (t < W.shut) a = 1;
+      else {
+        // Falls shut, then a small knock back off the latch.
+        const u = (t - W.shut) / (1 - W.shut);
+        a = u < 0.7 ? 1 - easeInOut(u / 0.7) : W.rattle * Math.sin(((u - 0.7) / 0.3) * Math.PI);
+      }
+      gate.rotation.y = sign * W.angle * a;
+      this.markDirty();
+    }).then(() => {
+      gate.rotation.y = 0;
+      gate.userData.swinging = false;
+      this.markDirty();
+    });
   }
 
   /** Screen point (CSS px) at the middle of the board, for messages. */
@@ -1753,6 +1791,83 @@ function buildingTurn(board: Board, i: number): number {
   return best;
 }
 
+/** Row and column steps: world directions 0 +z, 1 +x, 2 -z, 3 -x, then the
+ *  diagonals between d and d+1. */
+const STEPS = [
+  [1, 0],
+  [0, 1],
+  [-1, 0],
+  [0, -1],
+  [1, 1],
+  [-1, 1],
+  [-1, -1],
+  [1, -1],
+] as const;
+
+/** Index of the neighbour of `i` along STEPS[k], or -1 off the board. */
+function stepIndex(board: Board, i: number, k: number): number {
+  const n = board.size;
+  const [dr, dc] = STEPS[k]!;
+  const r = Math.floor(i / n) + dr;
+  const c = (i % n) + dc;
+  return r < 0 || c < 0 || r >= n || c >= n ? -1 : r * n + c;
+}
+
+/** Part of a fenced plot: a fence, or the fold once a fence stands beside it. */
+function isPen(board: Board, i: number): boolean {
+  const s = board.cells[i]?.struct;
+  if (s === 'fence') return true;
+  if (s !== 'fold') return false;
+  return [0, 1, 2, 3].some((d) => board.cells[stepIndex(board, i, d)]?.struct === 'fence');
+}
+
+/** A plot cell's neighbours for fence(): pen sides, inner corners, walls. */
+function plotLinks(board: Board, i: number): number {
+  let links = 0;
+  for (const d of [0, 1, 2, 3]) {
+    const side = stepIndex(board, i, d);
+    if (side >= 0 && isPen(board, side)) links |= 1 << d;
+    if (board.cells[side]?.struct === 'wall') links |= 1 << (8 + d);
+    const diag = stepIndex(board, i, 4 + d);
+    if (diag >= 0 && isPen(board, diag)) links |= 1 << (4 + d);
+  }
+  return links;
+}
+
+/**
+ * Wickets per fence cell, as a mask of world directions: where a walk
+ * crosses the fence. A plot of joined fences no walk crosses still shows one
+ * wicket, on its first open side, so the player sees people may pass.
+ */
+function fenceWickets(
+  board: Board,
+  walks: readonly { from: string; to: string; lit?: boolean }[]
+): Map<number, number> {
+  const out = fenceCrossings(board, walks);
+  const isFence = (c: Cell | undefined) => c?.struct === 'fence';
+  const seen = new Set<number>();
+  board.cells.forEach((cell, start) => {
+    if (cell.struct !== 'fence' || seen.has(start)) return;
+    const plot = [start];
+    seen.add(start);
+    for (let k = 0; k < plot.length; k++)
+      for (const j of neighbors(board.size, plot[k]!))
+        if (!seen.has(j) && isFence(board.cells[j])) {
+          seen.add(j);
+          plot.push(j);
+        }
+    if (plot.some((j) => (out.get(j) ?? 0) > 0)) return;
+    for (const j of plot) {
+      const d = [0, 1, 2, 3].find((d) => {
+        const k = stepIndex(board, j, d);
+        return !(k >= 0 && isPen(board, k)) && board.cells[k]?.struct !== 'wall';
+      });
+      if (d !== undefined) return void out.set(j, 1 << d);
+    }
+  });
+  return out;
+}
+
 /** How a prop sits on its cell, derived from its neighbours. */
 function specFor(
   board: Board,
@@ -1760,7 +1875,8 @@ function specFor(
   cell: Cell,
   flowing: ReadonlyMap<number, number>,
   stops: readonly BoatStop[],
-  roles: ReadonlyMap<number, LandingRole>
+  roles: ReadonlyMap<number, LandingRole>,
+  wickets: ReadonlyMap<number, number>
 ): PropSpec {
   const alongX = isWater(toward(board, i, 1)) || isWater(toward(board, i, 3));
   let turn = 0;
@@ -1782,13 +1898,19 @@ function specFor(
       }, 0);
       break;
     }
-    case 'fence': {
-      // The rails run along x: follow neighbouring fences or walls.
-      const line = (c: Cell | undefined) =>
-        c?.struct === 'fence' || c?.struct === 'wall';
-      const x = line(toward(board, i, 1)) || line(toward(board, i, 3));
-      const z = line(toward(board, i, 0)) || line(toward(board, i, 2));
-      turn = !x && z ? 1 : 0;
+    case 'fence':
+      links = plotLinks(board, i) | ((wickets.get(i) ?? 0) << 12);
+      break;
+    case 'fold': {
+      // Beside a fence the fold joins its plot; the sheep's ways out are
+      // gaps in its rim.
+      if (!isPen(board, i)) break;
+      const sheep = stepper(board, 'sheep');
+      const n = board.size;
+      const dirs = [i + n, i + 1, i - n, i - 1];
+      links = plotLinks(board, i);
+      for (const d of [0, 1, 2, 3])
+        if (!(links & (1 << d)) && toward(board, i, d) && sheep(i, dirs[d]!)) links |= 1 << (16 + d);
       break;
     }
     case 'wall': {

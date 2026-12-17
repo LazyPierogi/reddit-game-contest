@@ -32,7 +32,7 @@ export type StaticBatch = {
   entries: Map<THREE.Object3D, PropBatchEntry>;
 };
 
-const DYNAMIC_BRANCH_NAMES = new Set(['mount', 'wheel', 'foam', 'bubble', 'water-ring', 'gateDoor', 'gateDrum', 'gateRope', 'landingFlag']);
+const DYNAMIC_BRANCH_NAMES = new Set(['mount', 'wheel', 'foam', 'bubble', 'water-ring', 'gateDoor', 'gateDrum', 'gateRope', 'landingFlag', 'fenceWicket']);
 
 const _mat4 = new THREE.Matrix4();
 const _localMat = new THREE.Matrix4();

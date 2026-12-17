@@ -8,6 +8,7 @@ import {
   canStep,
   check,
   evaluate,
+  fenceCrossings,
   isNight,
   litCells,
   openGates,
@@ -222,6 +223,30 @@ describe('fence and sheep', () => {
     assert.ok(canStep(b, at('A3'), at('A2')));
     assert.ok(!stepper(b, 'sheep')(at('B2'), at('A2')));
     assert.deepEqual(evaluate(p, b), { main: true, stars: [true, true, true] });
+  });
+
+  it('a walk crosses a fence where its wicket stands', () => {
+    // A fence line right across the board: Barb has to open a wicket.
+    const line = ['A2', 'B2', 'C2', 'D2', 'E2'];
+    const b = board(
+      { ...p, set: { fence: 5 } },
+      line.map((c) => place(p, 'fence', c))
+    );
+    const { path } = walkRoute(b, at('A3'), at('C1'));
+    const crossed = fenceCrossings(b, [walk]);
+    const n = p.size;
+    for (const i of line.map(at)) {
+      const k = path.indexOf(i);
+      if (k < 0) {
+        assert.equal(crossed.has(i), false, 'no wicket off the path');
+        continue;
+      }
+      // Bits for the step in and the step out (row+1, col+1, row-1, col-1).
+      const bit = (j: number) => 1 << [n, 1, -n, -1].indexOf(j - i);
+      const want = (k > 0 ? bit(path[k - 1]!) : 0) | (k < path.length - 1 ? bit(path[k + 1]!) : 0);
+      assert.equal(crossed.get(i), want);
+    }
+    assert.ok(crossed.size > 0, 'Barb crosses a fence on her way');
   });
 
   it('sheep never ride a boat', () => {

@@ -686,6 +686,33 @@ export function landingRoles(
 }
 
 /**
+ * Where the walks cross fences: per fence cell, a mask of the world
+ * directions (bit 0 row+1, 1 column+1, 2 row-1, 3 column-1) through which a
+ * walker enters or leaves it. The fence shows its wicket there.
+ */
+export function fenceCrossings(
+  board: Board,
+  walks: readonly { from: string; to: string; lit?: boolean }[]
+): Map<number, number> {
+  const n = board.size;
+  const dirOf = (i: number, j: number) => [n, 1, -n, -1].indexOf(j - i);
+  const out = new Map<number, number>();
+  for (const w of walks) {
+    const { path } = walkRoute(board, parseCell(w.from, n), parseCell(w.to, n), w.lit === true);
+    path.forEach((i, k) => {
+      if (cellAt(board, i).struct !== 'fence') return;
+      let m = out.get(i) ?? 0;
+      for (const j of [path[k - 1], path[k + 1]]) {
+        const d = j === undefined ? -1 : dirOf(i, j);
+        if (d >= 0) m |= 1 << d;
+      }
+      out.set(i, m);
+    });
+  }
+  return out;
+}
+
+/**
  * Route of the sheep from their fold toward `to`. They walk like people but
  * never pass a fence and never board a boat. The sheep goal holds when this
  * route fails.

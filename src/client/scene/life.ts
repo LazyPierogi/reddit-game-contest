@@ -90,25 +90,16 @@ export function placeIdle(d: Diorama, p: Puzzle, board: Board): void {
   }
   for (const g of goals) {
     if (g.type !== 'sheep') continue;
+    // The flock always waits at the same spots in the fold's yard: placing
+    // fences never moves it, so a gap in the pen stays in plain sight.
     const fold = parseCell(g.from, board.size);
-    const step = stepper(board, 'sheep');
-    const exits = neighbors(board.size, fold).filter((n) => step(fold, n));
-    const front = (i: number) => d.toScreen(d.cellPosition(i)).y;
-    const out = exits.sort((a, b) => front(b) - front(a))[0];
-    const pen = d.cellPosition(fold, d.standY(fold));
-    // A shut fold keeps the flock in its pen, toward the camera.
-    const dir =
-      out === undefined
-        ? d.camera.position.clone().setY(pen.y).sub(pen).normalize()
-        : d.cellPosition(out, pen.y).sub(pen).normalize();
-    const reach = out === undefined ? SHEEP_PEN : DOOR_OUT;
+    const centre = d.cellPosition(fold, d.standY(fold));
+    const ahead = faceYaw(centre, centre.clone().add(new THREE.Vector3(0, 0, 1)));
     SHEEP_FLOCK.forEach((offset, k) => {
       const sheep = buildSheep(k);
       sheep.userData.actorKind = 'sheep';
-      sheep.position.copy(pen).addScaledVector(dir, reach + offset.back);
-      sheep.position.x += offset.side * dir.z;
-      sheep.position.z -= offset.side * dir.x;
-      sheep.rotation.y = faceYaw(pen, pen.clone().add(dir)) + offset.yaw;
+      sheep.position.copy(centre).add(new THREE.Vector3(offset.at[0], 0, offset.at[1]));
+      sheep.rotation.y = ahead + offset.yaw;
       d.actors.add(sheep);
     });
   }
@@ -126,13 +117,33 @@ function hasBoat(p: Puzzle): boolean {
   );
 }
 
-/** Two sheep leave the fold: where each waits beside the gate (cells). */
+/**
+ * Two sheep leave the fold. `at`: where each waits in the fold's yard (x, z
+ * cells from the fold centre, see SHEEP_PEN_YARD), `yaw` off facing +z.
+ */
 const SHEEP_FLOCK = [
-  { back: 0, side: 0.12, yaw: 0.3, delayMs: 0 },
-  { back: -0.14, side: -0.16, yaw: -0.4, delayMs: 420 },
+  { at: [0.06, 0.3], yaw: 0.5, delayMs: 0, pace: 1, stride: 0.42, hop: 0.045 },
+  { at: [-0.22, 0.27], yaw: -0.3, delayMs: 950, pace: 1.04, stride: 0.34, hop: 0.06 },
 ] as const;
-/** Where a shut-in flock waits inside its pen, in cells from the fold centre. */
-const SHEEP_PEN = 0.24;
+/**
+ * Silly sheep: each wanders off the straight line between cells by up to
+ * `side` cells, at a few bends per cell, and dawdles a random extra
+ * `dawdleMs` before setting off, so the two never walk in step.
+ */
+const SHEEP_WANDER = { side: 0.13, bends: 2, dawdleMs: 260 };
+/**
+ * A penned flock grazes after Bring to life: a few short strolls round its
+ * pasture, each to a random spot up to `spread` cells off a cell centre, with
+ * a pause between, kept `apart` cells from where the other sheep stands or
+ * heads. Capped, so the scene comes to rest.
+ */
+const SHEEP_ROAM = { strolls: 6, pauseMs: [600, 1800], spread: 0.26, pace: 0.55, hop: 0.6, apart: 0.24, tries: 6 } as const;
+/**
+ * The fold's yard, in cells from the fold centre (the hut stands back and
+ * left, the hay bale front right): where grazing sheep stand (`x`, `z`), the
+ * lanes past the hut's sides, the hut's right wall and the yard's edge row.
+ */
+const SHEEP_PEN_YARD = { x: [-0.3, 0.3], z: [0.26, 0.38], lane: [-0.45, 0.43], hutX: -0.12, edgeZ: 0.32 } as const;
 /** Sheep trot a little slower than people walk. */
 const SHEEP_SPEED = 0.8;
 
@@ -169,8 +180,11 @@ function smoothPath(points: THREE.Vector3[]): THREE.CurvePath<THREE.Vector3> {
   return path;
 }
 
-/** A reeds or bush cell on the route that rustles when passed. */
-type Brush = { cell: number; at: THREE.Vector3 };
+/**
+ * Something on the route that reacts once when an actor comes within `reach`
+ * of `at`: reeds and bushes rustle, a wicket swings open.
+ */
+type Brush = { cell: number; at: THREE.Vector3; reach?: number; act?: () => void };
 
 /**
  * How close (in cells) to the cell centre an actor must be to rustle reeds or
@@ -178,14 +192,34 @@ type Brush = { cell: number; at: THREE.Vector3 };
  */
 const BRUSH_RADIUS = 0.22;
 
-/** The reeds and bushes along a route, in the order the route reaches them. */
+/** How near (cells) a walker is to a wicket when it starts to swing open. */
+const WICKET_REACH = 0.5;
+
+/**
+ * The reeds and bushes along a route, and the wickets it goes through, in
+ * the order the route reaches them. A wicket stands on the side of a fence
+ * cell (fence() in props.ts), so it swings at the step into or out of one.
+ */
 function brushAlong(d: Diorama, board: Board, cells: number[]): Brush[] {
-  return cells.flatMap((i) => {
+  const n = board.size;
+  const out: Brush[] = [];
+  cells.forEach((i, k) => {
     const c = board.cells[i];
-    return c && (c.struct === 'bush' || c.ground === 'reeds')
-      ? [{ cell: i, at: d.cellPosition(i) }]
-      : [];
+    if (c && (c.struct === 'bush' || c.ground === 'reeds')) out.push({ cell: i, at: d.cellPosition(i) });
+    const next = cells[k + 1];
+    if (next === undefined) return;
+    for (const [fence, other] of [
+      [i, next],
+      [next, i],
+    ] as const) {
+      if (board.cells[fence]?.struct !== 'fence') continue;
+      const side = [n, 1, -n, -1].indexOf(other - fence);
+      if (side < 0) continue;
+      const at = d.cellPosition(fence).lerp(d.cellPosition(other), 0.43);
+      out.push({ cell: fence, at, reach: WICKET_REACH, act: () => d.swingWicket(fence, side) });
+    }
   });
+  return out;
 }
 
 /**
@@ -250,8 +284,9 @@ async function travel(
     // Reeds and bushes rustle once, when the actor first comes close.
     for (let k = brush.length - 1; k >= 0; k--) {
       const b = brush[k]!;
-      if (Math.hypot(actor.position.x - b.at.x, actor.position.z - b.at.z) < BRUSH_RADIUS) {
-        d.wiggle(b.cell);
+      if (Math.hypot(actor.position.x - b.at.x, actor.position.z - b.at.z) < (b.reach ?? BRUSH_RADIUS)) {
+        if (b.act) b.act();
+        else d.wiggle(b.cell);
         brush.splice(k, 1);
       }
     }
@@ -533,9 +568,171 @@ export async function walk(
 }
 
 /**
+ * A sheep's own way along a route: bends pushed a little to either side of
+ * each straight stretch (SHEEP_WANDER). The ends stay put.
+ */
+function wander(points: THREE.Vector3[]): THREE.Vector3[] {
+  const { side, bends } = SHEEP_WANDER;
+  const out = [points[0]!];
+  for (let k = 1; k < points.length; k++) {
+    const a = points[k - 1]!;
+    const b = points[k]!;
+    const across = new THREE.Vector3(-(b.z - a.z), 0, b.x - a.x).normalize();
+    for (let j = 1; j <= bends; j++) {
+      const p = a.clone().lerp(b, j / (bends + 1));
+      out.push(p.addScaledVector(across, (Math.random() * 2 - 1) * side));
+    }
+    out.push(b);
+  }
+  return out;
+}
+
+/**
+ * Where a grazing sheep may go: its next cells from `cell`, a spot to stand
+ * on in a cell, and the bends on the way from one cell to the next.
+ */
+type Pasture = {
+  moves: (cell: number) => number[];
+  spot: (cell: number) => THREE.Vector3;
+  via: (from: number, to: number, at: THREE.Vector3) => THREE.Vector3[];
+};
+
+/**
+ * A penned sheep grazes (SHEEP_ROAM): strolls from `cell` to itself or a
+ * next cell of its pasture, kept apart from the rest of the flock. Stops once
+ * the scene is reset.
+ */
+async function roam(
+  d: Diorama,
+  sheep: THREE.Object3D,
+  cell: number,
+  pasture: Pasture,
+  offset: (typeof SHEEP_FLOCK)[number]
+): Promise<void> {
+  const R = SHEEP_ROAM;
+  for (let n = 0; n < R.strolls; n++) {
+    await d.animateScaled(R.pauseMs[0] + Math.random() * (R.pauseMs[1] - R.pauseMs[0]), () => {});
+    if (sheep.parent !== d.actors) return;
+    const options = [cell, ...pasture.moves(cell)];
+    // Spots the rest of the flock stands on or heads for.
+    const taken = d.actors.children
+      .filter((o) => o !== sheep && o.userData.actorKind === 'sheep')
+      .flatMap((o) => [o.position, o.userData.roamTo as THREE.Vector3 | undefined])
+      .filter((p) => p !== undefined);
+    const free = (at: THREE.Vector3) =>
+      taken.every((p) => Math.hypot(p.x - at.x, p.z - at.z) >= R.apart);
+    const pick = () => {
+      const next = options[Math.floor(Math.random() * options.length)]!;
+      return { next, at: pasture.spot(next) };
+    };
+    let choice = pick();
+    for (let k = 1; k < R.tries && !free(choice.at); k++) choice = pick();
+    // Nowhere free: stay put this time.
+    if (!free(choice.at)) continue;
+    sheep.userData.roamTo = choice.at;
+    await travel(
+      d,
+      sheep,
+      [sheep.position.clone(), ...pasture.via(cell, choice.next, sheep.position), choice.at],
+      MOTION.walkCellsPerSecond * SHEEP_SPEED * offset.pace * R.pace,
+      offset.hop * R.hop,
+      offset.stride
+    );
+    cell = choice.next;
+  }
+}
+
+/** A random point up to `r` cells off `p` along x and z. */
+function jitter(p: THREE.Vector3, r: number): THREE.Vector3 {
+  return p.add(new THREE.Vector3((Math.random() * 2 - 1) * r, 0, (Math.random() * 2 - 1) * r));
+}
+
+/**
+ * The meadow a stopped flock reached: free meadow cells it may step between.
+ * Each stroll stays inside two neighbouring cells, so it never cuts a corner.
+ */
+function meadowPasture(d: Diorama, board: Board): Pasture {
+  const step = stepper(board, 'sheep');
+  const grazes = (i: number) => {
+    const c = board.cells[i];
+    return c?.base === 'meadow' && c.struct === null;
+  };
+  return {
+    moves: (i) => neighbors(board.size, i).filter((j) => grazes(j) && step(i, j)),
+    spot: (i) => jitter(d.cellPosition(i, d.standY(i)), SHEEP_ROAM.spread),
+    via: () => [],
+  };
+}
+
+/**
+ * The fold's pen: the fold and the fence plots joined to it. The sheep stay
+ * inside it. In the fold they keep to its yard, the free strip in front of
+ * the hut (+z); they reach the plots on the yard's sides (+z, +x, -x) by the
+ * yard's edge, and never the plot behind the hut. A sheep that starts behind
+ * the hut walks round its side first.
+ */
+function penPasture(d: Diorama, board: Board, fold: number, pen: ReadonlySet<number>): Pasture {
+  const P = SHEEP_PEN_YARD;
+  const n = board.size;
+  const centre = d.cellPosition(fold, d.standY(fold));
+  const local = (x: number, z: number) => centre.clone().add(new THREE.Vector3(x, 0, z));
+  const behindHut = fold - n;
+  const joined = (i: number) => (j: number) =>
+    pen.has(j) && !((i === fold && j === behindHut) || (j === fold && i === behindHut));
+  return {
+    moves: (i) => neighbors(n, i).filter(joined(i)),
+    spot: (i) =>
+      i === fold
+        ? local(P.x[0] + Math.random() * (P.x[1] - P.x[0]), P.z[0] + Math.random() * (P.z[1] - P.z[0]))
+        : jitter(d.cellPosition(i, d.standY(i)), SHEEP_ROAM.spread),
+    via: (from, to, at) => {
+      const out: THREE.Vector3[] = [];
+      if (from === fold && at.z - centre.z < P.z[0]) {
+        // Behind or beside the hut: round its nearer side into the yard.
+        const lane = at.x - centre.x > P.hutX ? P.lane[1] : P.lane[0];
+        out.push(local(lane, at.z - centre.z), local(lane, P.edgeZ));
+      }
+      const side = (a: number, b: number) => (b === a + 1 ? P.lane[1] : b === a - 1 ? P.lane[0] : null);
+      const x = from === fold ? side(fold, to) : to === fold ? side(fold, from) : null;
+      if (x !== null) out.push(local(x, P.edgeZ));
+      return out;
+    },
+  };
+}
+
+/**
+ * The bends from the fold's yard out toward its neighbour `to`, round the
+ * hut: by the yard's edge to the sides, and up the right lane to the back.
+ */
+function yardWay(d: Diorama, board: Board, fold: number, to: number): THREE.Vector3[] {
+  const P = SHEEP_PEN_YARD;
+  const centre = d.cellPosition(fold, d.standY(fold));
+  const local = (x: number, z: number) => centre.clone().add(new THREE.Vector3(x, 0, z));
+  if (to === fold + 1) return [local(P.lane[1], P.edgeZ)];
+  if (to === fold - 1) return [local(P.lane[0], P.edgeZ)];
+  if (to === fold - board.size) return [local(P.lane[1], P.edgeZ), local(P.lane[1], -P.edgeZ)];
+  return [];
+}
+
+/** The fold and the fence plots joined to it, orthogonally. */
+function penOf(board: Board, fold: number): Set<number> {
+  const pen = new Set([fold]);
+  const queue = [fold];
+  while (queue.length > 0) {
+    const i = queue.pop()!;
+    for (const j of neighbors(board.size, i))
+      if (!pen.has(j) && board.cells[j]?.struct === 'fence') {
+        pen.add(j);
+        queue.push(j);
+      }
+  }
+  return pen;
+}
+
+/**
  * The sheep leave the fold toward the garden. Stopped by a fence or the
- * river, they graze where they stop (the goal holds); in the garden they
- * munch the cabbages (it fails).
+ * river, they graze where they stop (the goal holds) and then stroll round
+ * their pen (roam); in the garden they munch the cabbages (it fails).
  */
 export async function herd(
   d: Diorama,
@@ -548,7 +745,11 @@ export async function herd(
   const route = sheepRoute(board, from, to);
   const waiting = d.actors.children.filter((o) => o.userData.actorKind === 'sheep');
   waiting.forEach((o) => d.actors.remove(o));
-  const cells = route.path.slice(1, route.ok ? -1 : undefined);
+  // Fenced in, the flock stays in its pen and grazes there: it never walks
+  // out through a gap toward where it would be stopped.
+  const pen = penOf(board, from);
+  const penned = !route.ok && pen.size > 1;
+  const cells = penned ? [] : route.path.slice(1, route.ok ? -1 : undefined);
   await Promise.all(
     SHEEP_FLOCK.map(async (offset, k) => {
       let sheep = waiting[k];
@@ -558,10 +759,18 @@ export async function herd(
       }
       sheep.userData.actorKind = 'sheep';
       d.actors.add(sheep);
-      if (cells.length === 0) return;
-      await d.animateScaled(offset.delayMs, () => {});
+      if (cells.length === 0) {
+        // Penned or shut in: the goal holds, and the flock grazes its pen.
+        if (!route.ok) {
+          await d.animateScaled(offset.delayMs, () => {});
+          void roam(d, sheep, from, penPasture(d, board, from, pen), offset);
+        }
+        return;
+      }
+      await d.animateScaled(offset.delayMs + Math.random() * SHEEP_WANDER.dawdleMs, () => {});
       const points = [
         sheep.position.clone(),
+        ...yardWay(d, board, from, cells[0]!),
         ...cells.map((i) => d.cellPosition(i, d.standY(i))),
       ];
       // The second sheep stops a little behind the first.
@@ -570,8 +779,17 @@ export async function herd(
         const garden = d.cellPosition(to, d.standY(to));
         points.push(points.at(-1)!.clone().lerp(garden, 0.45));
       }
-      await travel(d, sheep, points, MOTION.walkCellsPerSecond * SHEEP_SPEED, 0.035, 0.45);
+      await travel(
+        d,
+        sheep,
+        wander(points),
+        MOTION.walkCellsPerSecond * SHEEP_SPEED * offset.pace,
+        offset.hop,
+        offset.stride
+      );
       if (route.ok) await bump(d, sheep);
+      // Penned: they graze on while the result shows (not awaited).
+      else void roam(d, sheep, cells.at(-1)!, meadowPasture(d, board), offset);
     })
   );
   const lead = d.actors.children.find((o) => o.userData.actorKind === 'sheep');
