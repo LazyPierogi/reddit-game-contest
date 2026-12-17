@@ -317,9 +317,9 @@ describe('lanterns and lit windows', () => {
     assert.equal(isNight({ ...p, main: day, stars: three(day) }), false);
   });
 
-  it('home windows light their neighbours; the bakery does not', () => {
+  it('home and bakery windows light their neighbours', () => {
     const l = litCells(startState(p).board);
-    assert.deepEqual([...l].sort((a, b) => a - b), [at('A2'), at('B1')]);
+    assert.deepEqual([...l].sort((a, b) => a - b), [at('A2'), at('A4'), at('B1'), at('B5')]);
   });
 
   it('a dark way stops the night walk, not the day walk', () => {
@@ -343,8 +343,9 @@ describe('lanterns and lit windows', () => {
 
   it('the solver uses the lantern or the houses', () => {
     assert.ok(solve(p, { lantern: 1 }));
-    assert.ok(solve(p, { house: 2 }));
-    assert.equal(solve(p, { house: 1 }), null);
+    // The bakery lights A4, so one house lighting A3 closes the gap.
+    assert.ok(solve(p, { house: 1 }));
+    assert.equal(solve(p, {}), null);
     assert.equal(openness(p).plans >= 1, true);
   });
 });

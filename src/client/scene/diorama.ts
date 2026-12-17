@@ -125,6 +125,12 @@ export class Diorama {
   private night = false;
   /** Warm pools on lit cells (night only). */
   private pools: THREE.InstancedMesh | null = null;
+  /** Night halo: soft glow round each lantern's lamp. */
+  private halos = {
+    lamp: makeHalos(NIGHT.halo.lamp, true),
+  };
+  /** Lazy golden fireflies drifting over the night board (GPU overlay). */
+  private fireflies: NightFireflies | null = null;
   /** Gate props whose doors are up, unmasked from the static batch. */
   private raisedGates = new Set<THREE.Object3D>();
   private readonly world = new THREE.Group();
@@ -268,6 +274,7 @@ export class Diorama {
       this.terrain.dispose();
     }
     this.terrain = new Terrain(n);
+    this.terrain.setNight(this.night);
     this.world.add(this.terrain.group);
     this.props.forEach((p) => {
       this.propsGroup.remove(p.obj);
@@ -319,13 +326,27 @@ export class Diorama {
       this.pools.geometry.dispose();
     }
     this.pools = new THREE.InstancedMesh(
-      new THREE.PlaneGeometry(1.25, 1.25),
+      new THREE.PlaneGeometry(NIGHT.poolSize, NIGHT.poolSize),
       poolMaterial(),
       n * n
     );
     this.pools.count = 0;
-    this.pools.renderOrder = 2;
+    // Before the water (renderOrder 1): the static cache redraws the water
+    // over everything at rest, so drawing pools after it while the board
+    // turns made their edges over water flicker on and off.
+    this.pools.renderOrder = 0;
     this.world.add(this.pools);
+    if (this.fireflies) {
+      this.world.remove(this.fireflies.points);
+      this.fireflies.dispose();
+    }
+    this.fireflies = makeFireflies(n);
+    this.fireflies.points.visible = this.night;
+    this.fireflies.setViewportHeight(
+      (this.canvasRect.height || window.innerHeight) * this.renderer.getPixelRatio()
+    );
+    this.world.add(this.fireflies.points);
+    this.waterOverlayDirty = true;
     const s = this.sun.shadow.camera;
     s.left = s.bottom = -n * 0.74;
     s.right = s.top = n * 0.74;
@@ -546,10 +567,14 @@ export class Diorama {
     this.hemi.groundColor.set(on ? NIGHT.ground : LIGHT.ground);
     this.hemi.intensity = on ? NIGHT.hemiIntensity : LIGHT.hemiIntensity;
     this.renderer.toneMappingExposure = on ? NIGHT.exposure : LIGHT.exposure;
+    this.scene.environment = this.studio.setNight(on);
     this.scene.environmentIntensity = on ? NIGHT.envIntensity : STUDIO.envIntensity;
+    this.terrain?.setNight(on);
+    if (this.fireflies) this.fireflies.points.visible = on;
     setLampGlow(on ? 1 : 0);
     setWindowFloor(on ? NIGHT.windowGlow : 0);
     document.body.classList.toggle('night', on);
+    this.applyOrbit();
     this.syncPools();
     this.shadowsDirty = true;
     this.studio.invalidateAO();
@@ -559,17 +584,53 @@ export class Diorama {
   private syncPools(): void {
     const pools = this.pools;
     if (!pools) return;
-    const lit = this.night && this.board ? [...litCells(this.board)] : [];
+    const board = this.board;
+    // Open water needs no light (only landings must be lit), and a pool at
+    // the waterline fights the moving water surface: it flickered as the
+    // board turned and sank under the water as it filled. A bridge keeps its
+    // pool, on the deck.
+    const lit =
+      this.night && board
+        ? [...litCells(board)].filter((i) => {
+            const c = board.cells[i];
+            return c?.base !== 'water' || c.struct === 'bridge';
+          })
+        : [];
     const m = new THREE.Matrix4();
     const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI / 2, 0, 0));
     const one = new THREE.Vector3(1, 1, 1);
     lit.forEach((i, k) => {
-      m.compose(this.cellPosition(i, this.markY(i) + 0.012), q, one);
+      const c = board?.cells[i];
+      const y = c?.struct === 'bridge' ? this.standY(i) : this.markY(i);
+      m.compose(this.cellPosition(i, y + 0.012), q, one);
       pools.setMatrixAt(k, m);
     });
     pools.count = lit.length;
     pools.instanceMatrix.needsUpdate = true;
+    this.syncHalos();
     this.waterOverlayDirty = true;
+  }
+
+  /**
+   * Night halo: a soft glow round every lantern's lamp. Static points, one
+   * draw call, rebuilt only when the board changes.
+   */
+  private syncHalos(): void {
+    const lamps: THREE.Vector3[] = [];
+    if (this.night && this.board) {
+      this.board.cells.forEach((c, i) => {
+        if (c.struct !== 'lantern') return;
+        const obj = this.props.get(i)?.obj;
+        if (!obj) return;
+        obj.updateWorldMatrix(true, false);
+        lamps.push(obj.localToWorld(new THREE.Vector3(...NIGHT.halo.lamp.at)));
+      });
+    }
+    const points = this.halos.lamp;
+    points.geometry.dispose();
+    points.geometry = new THREE.BufferGeometry().setFromPoints(lamps);
+    points.visible = lamps.length > 0;
+    if (!points.parent) this.world.add(points);
   }
 
   /**
@@ -1213,12 +1274,36 @@ export class Diorama {
     const h = r.h * scale;
     out.width = out.height = side;
     const hex = (c: number) => '#' + c.toString(16).padStart(6, '0');
-    const bg = ctx.createRadialGradient(side * 0.34, side * 0.26, 0, side * 0.34, side * 0.26, side * 1.25);
-    bg.addColorStop(0, hex(PALETTE.paperLight));
-    bg.addColorStop(0.42, hex(PALETTE.paper));
-    bg.addColorStop(1, hex(PALETTE.paperDeep));
-    ctx.fillStyle = bg;
-    ctx.fillRect(0, 0, side, side);
+    if (this.night) {
+      const bg = ctx.createRadialGradient(
+        side * 0.72,
+        side * 0.18,
+        0,
+        side * 0.72,
+        side * 0.18,
+        side * 1.15
+      );
+      bg.addColorStop(0, hex(NIGHT.skyBg.inner));
+      bg.addColorStop(0.45, hex(NIGHT.skyBg.mid));
+      bg.addColorStop(1, hex(NIGHT.skyBg.outer));
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, side, side);
+      const mx = side * 0.82;
+      const my = side * 0.14;
+      const halo = ctx.createRadialGradient(mx, my, 0, mx, my, side * 0.14);
+      halo.addColorStop(0, 'rgba(255, 245, 212, 0.92)');
+      halo.addColorStop(0.18, 'rgba(255, 236, 188, 0.34)');
+      halo.addColorStop(1, 'rgba(174, 192, 255, 0)');
+      ctx.fillStyle = halo;
+      ctx.fillRect(0, 0, side, side);
+    } else {
+      const bg = ctx.createRadialGradient(side * 0.34, side * 0.26, 0, side * 0.34, side * 0.26, side * 1.25);
+      bg.addColorStop(0, hex(PALETTE.paperLight));
+      bg.addColorStop(0.42, hex(PALETTE.paper));
+      bg.addColorStop(1, hex(PALETTE.paperDeep));
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, side, side);
+    }
     ctx.drawImage(
       src,
       r.x,
@@ -1330,6 +1415,7 @@ export class Diorama {
       this.depthDirty = true;
     }
     this.terrain?.tick(dt);
+    if (this.night) this.fireflies?.tick(dt);
 
     if (this.spinning.size > 0) {
       this.markDirty();
@@ -1365,6 +1451,7 @@ export class Diorama {
     }
     const scissorCss = this.celebration.isActive ? null : this.stageScissorCss();
     const hasHighlights = (this.highlight?.count ?? 0) > 0;
+    const hasFireflies = this.night && (this.fireflies?.points.visible ?? false);
     const allowStaticCache =
       !this.celebration.isActive &&
       this.flagged.size === 0 &&
@@ -1372,7 +1459,7 @@ export class Diorama {
       this.maskedProps.size === 0;
     const overlayMeshes = allowStaticCache ? this.getWaterOverlays() : undefined;
     const overlayScissorCss = allowStaticCache
-      ? hasHighlights
+      ? hasHighlights || hasFireflies
         ? scissorCss
         : this.waterScissorCss()
       : null;
@@ -1399,6 +1486,9 @@ export class Diorama {
     collectRings(this.propsGroup);
     collectRings(this.actors);
     if (this.highlight && this.highlight.count > 0) out.push(this.highlight);
+    if (this.night && this.fireflies?.points.visible) {
+      out.push(this.fireflies.points);
+    }
     this.waterOverlayCache = out;
     this.waterOverlayDirty = false;
     return out;
@@ -1589,6 +1679,7 @@ export class Diorama {
     this.canvasRect = { left: r.left, top: r.top, width: w, height: h };
     this.renderer.setSize(w, h, false);
     this.studio.setSize(w, h);
+    this.fireflies?.setViewportHeight(h * this.renderer.getPixelRatio());
     this.fit();
   }
 
@@ -1602,13 +1693,15 @@ export class Diorama {
     );
     this.camera.lookAt(0, 0, 0);
     this.camera.updateMatrixWorld();
-    // Sun and studio softbox at the upper left of the screen, whatever way the board faces.
+    // Key light & softbox sit at the upper left by day, and swing to the upper
+    // right by night so shadows and moonlight agree with the CSS moon.
     const a = this.azimuth;
     this.scene.environmentRotation.y = a;
+    const side = this.night ? -LIGHT.sunLeft : LIGHT.sunLeft;
     this.sun.position.set(
-      -Math.cos(a) * LIGHT.sunLeft - Math.sin(a) * LIGHT.sunBack,
+      -Math.cos(a) * side - Math.sin(a) * LIGHT.sunBack,
       LIGHT.sunUp,
-      Math.sin(a) * LIGHT.sunLeft - Math.cos(a) * LIGHT.sunBack
+      Math.sin(a) * side - Math.cos(a) * LIGHT.sunBack
     );
     this.terrain?.aimShadow(this.sun);
     this.stageRectDirty = true;
@@ -1971,8 +2064,56 @@ function specFor(
   };
 }
 
+/** A soft round glow texture: white in the middle, fading to nothing. */
+let glowTex: THREE.CanvasTexture | null = null;
+function glowTexture(): THREE.CanvasTexture {
+  if (glowTex) return glowTex;
+  const s = 128;
+  const el = document.createElement('canvas');
+  el.width = el.height = s;
+  const ctx = el.getContext('2d')!;
+  const g = ctx.createRadialGradient(s / 2, s / 2, 0, s / 2, s / 2, s / 2);
+  g.addColorStop(0, 'rgba(255,255,255,1)');
+  g.addColorStop(0.18, 'rgba(255,255,255,0.75)');
+  g.addColorStop(0.45, 'rgba(255,255,255,0.22)');
+  g.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, s, s);
+  glowTex = new THREE.CanvasTexture(el);
+  return glowTex;
+}
+
+/** Additive glow points for night halos (see NIGHT.halo). */
+function makeHalos(
+  look: { color: number; size: number; opacity: number },
+  depthTest: boolean
+): THREE.Points {
+  const points = new THREE.Points(
+    new THREE.BufferGeometry(),
+    new THREE.PointsMaterial({
+      map: glowTexture(),
+      color: look.color,
+      // Points scale by half the canvas height over distance, which ignores
+      // the narrow field of view; dividing by tan(fov/2) makes `size` cells.
+      size: look.size / Math.tan(THREE.MathUtils.degToRad(CAMERA.fovDeg) / 2),
+      sizeAttenuation: true,
+      transparent: true,
+      opacity: look.opacity,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      depthTest,
+    })
+  );
+  // Before the water, like the pools, so a halo over water looks the same
+  // turning and at rest.
+  points.renderOrder = 0;
+  points.frustumCulled = false;
+  points.visible = false;
+  return points;
+}
+
 let poolMat: THREE.MeshBasicMaterial | null = null;
-/** Soft warm light pool for a lit cell at night (additive, no depth write). */
+/** Soft warm honey-gold light pool for a lit cell at night (additive, no depth write). */
 function poolMaterial(): THREE.MeshBasicMaterial {
   if (poolMat) return poolMat;
   const s = 128;
@@ -1980,9 +2121,11 @@ function poolMaterial(): THREE.MeshBasicMaterial {
   el.width = el.height = s;
   const ctx = el.getContext('2d')!;
   const g = ctx.createRadialGradient(s / 2, s / 2, 0, s / 2, s / 2, s / 2);
-  g.addColorStop(0, 'rgba(255,255,255,1)');
-  g.addColorStop(0.55, 'rgba(255,255,255,0.6)');
-  g.addColorStop(1, 'rgba(255,255,255,0)');
+  g.addColorStop(0, 'rgba(255,244,205,1)');
+  g.addColorStop(0.26, 'rgba(255,216,136,0.78)');
+  g.addColorStop(0.54, 'rgba(255,164,72,0.34)');
+  g.addColorStop(0.8, 'rgba(255,132,44,0.08)');
+  g.addColorStop(1, 'rgba(255,120,36,0)');
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, s, s);
   const tex = new THREE.CanvasTexture(el);
@@ -1995,4 +2138,115 @@ function poolMaterial(): THREE.MeshBasicMaterial {
     depthWrite: false,
   });
   return poolMat;
+}
+
+type NightFireflies = {
+  points: THREE.Points;
+  tick(dt: number): void;
+  setViewportHeight(px: number): void;
+  dispose(): void;
+};
+
+/**
+ * Lazy golden fireflies drifting over the night diorama: 1 GPU draw call,
+ * 0 ms CPU per frame (all drift & twinkle live in the vertex shader), custom
+ * additive-RGB / normal-alpha blending so fireflies glow cleanly over both
+ * the dark meadow and the twilight sky above the rim.
+ */
+function makeFireflies(boardSize: number): NightFireflies {
+  const count = NIGHT.fireflies.count;
+  const positions = new Float32Array(count * 3);
+  const seeds = new Float32Array(count * 4);
+  const span = Math.max(2, boardSize - 0.5);
+  // Deterministic R2 quasirandom scatter (plastic constant) for organic 2D spread.
+  const frac = (x: number) => x - Math.floor(x);
+  for (let i = 0; i < count; i++) {
+    const u = frac(0.5 + (i + 1) * 0.7548776662);
+    const v = frac(0.5 + (i + 1) * 0.569840291);
+    const w = frac(0.37 + (i + 1) * 0.61803398875);
+    positions[i * 3] = (u - 0.5) * span;
+    positions[i * 3 + 1] = 0.34 + w * 0.62;
+    positions[i * 3 + 2] = (v - 0.5) * span;
+    seeds[i * 4] = frac(u * 3.1 + v) * Math.PI * 2;
+    seeds[i * 4 + 1] = 0.34 + v * 0.38;
+    seeds[i * 4 + 2] = 0.22 + w * 0.28;
+    seeds[i * 4 + 3] = frac(u + w * 1.7);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  geo.setAttribute('aSeed', new THREE.BufferAttribute(seeds, 4));
+
+  const tanHalfFov = Math.tan(THREE.MathUtils.degToRad(CAMERA.fovDeg) / 2);
+  const uniforms = {
+    uTime: { value: 0 },
+    uScale: { value: 1 },
+  };
+  const mat = new THREE.ShaderMaterial({
+    uniforms,
+    vertexShader: `
+      attribute vec4 aSeed;
+      uniform float uTime;
+      uniform float uScale;
+      varying float vBlink;
+      void main() {
+        float phase = aSeed.x;
+        float speed = aSeed.y;
+        float rad = aSeed.z;
+        vec3 pos = position;
+        pos.x += sin(uTime * speed + phase) * rad;
+        pos.z += cos(uTime * speed * 0.83 + phase * 1.37) * rad;
+        pos.y += sin(uTime * speed * 1.25 + phase * 2.1) * 0.14;
+        float wave = 0.5 + 0.5 * sin(uTime * (1.2 + aSeed.w * 1.15) + phase * 2.4);
+        vBlink = 0.2 + 0.8 * pow(wave, 1.85);
+        vec4 mv = modelViewMatrix * vec4(pos, 1.0);
+        gl_Position = projectionMatrix * mv;
+        gl_PointSize = clamp((uScale * (0.65 + 0.55 * vBlink)) / max(1.0, -mv.z), 2.0, 24.0);
+      }
+    `,
+    fragmentShader: `
+      varying float vBlink;
+      void main() {
+        vec2 p = gl_PointCoord - 0.5;
+        float r = length(p) * 2.0;
+        if (r > 1.0) discard;
+        float core = exp(-r * r * 14.0);
+        float halo = pow(max(0.0, 1.0 - r), 2.3) * 0.58;
+        float glow = clamp((core + halo) * vBlink, 0.0, 1.0);
+        vec3 col = mix(vec3(0.15,
+        1.45, 2.05), vec3(1.25,
+        2.55, 2.85), core);
+        gl_FragColor = vec4(col, glow);
+      }
+    `,
+    transparent: true,
+    depthWrite: false,
+    depthTest: true,
+    blending: THREE.CustomBlending,
+    blendEquation: THREE.AddEquation,
+    blendSrc: THREE.SrcAlphaFactor,
+    blendDst: THREE.OneFactor,
+    blendEquationAlpha: THREE.AddEquation,
+    blendSrcAlpha: THREE.OneFactor,
+    blendDstAlpha: THREE.OneMinusSrcAlphaFactor,
+  });
+
+  const points = new THREE.Points(geo, mat);
+  points.renderOrder = 2;
+  points.frustumCulled = false;
+  points.visible = false;
+
+  return {
+    points,
+    tick(dt: number) {
+      uniforms.uTime.value += dt;
+    },
+    setViewportHeight(px: number) {
+      uniforms.uScale.value =
+        (NIGHT.fireflies.size / tanHalfFov) * Math.max(1, px) * 0.5;
+    },
+    dispose() {
+      geo.dispose();
+      mat.dispose();
+    },
+  };
 }

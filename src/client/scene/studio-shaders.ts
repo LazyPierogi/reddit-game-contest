@@ -233,6 +233,7 @@ uniform float uBloomStrength;
 uniform float uWarmth;
 uniform float uVibrance;
 uniform float uContrast;
+uniform float uNight;
 uniform float uPremultiply;
 
 varying vec2 vUv;
@@ -243,16 +244,17 @@ float linearViewZ(vec2 uv) {
   return 1.0 / (d * uDepthParams.x + uDepthParams.y);
 }
 
-vec3 multiBounceClayAO(float vis, vec3 col) {
+vec3 multiBounceClayAO(float vis, vec3 col, float night) {
   vec3 albedo = clamp(col, vec3(0.04), vec3(0.96));
   vec3 a =  2.0404 * albedo - 0.3324;
   vec3 b = -4.7951 * albedo + 0.6417;
   vec3 c =  2.7552 * albedo + 0.6903;
   vec3 x = vec3(vis);
   vec3 bounce = max(x, ((x * a + b) * x + c) * x);
-  // Rich warm studio bounce in deep crevices so clay shadows stay cozy & saturated.
-  vec3 warmShift = mix(vec3(1.10, 0.94, 0.78), vec3(1.0), vis);
-  return clamp(bounce * warmShift, vec3(0.0), vec3(1.0));
+  // Warm terracotta bounce in day crevices; cool velvety indigo in night crevices.
+  vec3 creviceTint = mix(vec3(1.10, 0.94, 0.78), vec3(0.74, 0.84, 1.20), night);
+  vec3 bounceShift = mix(creviceTint, vec3(1.0), vis);
+  return clamp(bounce * bounceShift, vec3(0.0), vec3(1.0));
 }
 
 void main() {
@@ -324,14 +326,16 @@ void main() {
     float ridge = clamp(cNorm * 16.0, 0.0, 1.0);
 
     float combinedVis = clamp(macroAO * (1.0 - cavity * uCavityStrength), 0.14, 1.0);
-    col *= multiBounceClayAO(combinedVis, col);
-    col *= 1.0 + ridge * uRidgeLift * vec3(1.04, 1.01, 0.94);
+    col *= multiBounceClayAO(combinedVis, col, uNight);
+    vec3 ridgeTint = mix(vec3(1.04, 1.01, 0.94), vec3(0.90, 0.98, 1.22), uNight);
+    col *= 1.0 + ridge * uRidgeLift * (1.0 + uNight * 0.45) * ridgeTint;
 
-    // Delicate sunlit bloom on bright linear crests (water sparkles, thatch, glaze).
+    // Delicate sunlit bloom by day; cozy golden hearth/lantern halation by night.
     if (uBloomStrength > 0.001) {
       vec3 glow = vec3(0.0);
-      vec2 b0 = vec2(2.2, 1.2) * uTexelSize;
-      vec2 b1 = vec2(-1.2, 2.2) * uTexelSize;
+      float bSpread = mix(1.0, 1.45, uNight);
+      vec2 b0 = vec2(2.2, 1.2) * bSpread * uTexelSize;
+      vec2 b1 = vec2(-1.2, 2.2) * bSpread * uTexelSize;
       vec4 bs0 = texture2D(tColor, clamp(vUv + b0, vec2(0.001), vec2(0.999)));
       vec4 bs1 = texture2D(tColor, clamp(vUv - b0, vec2(0.001), vec2(0.999)));
       vec4 bs2 = texture2D(tColor, clamp(vUv + b1, vec2(0.001), vec2(0.999)));
@@ -341,11 +345,14 @@ void main() {
       vec3 bc2 = bs2.a > 1e-4 ? bs2.rgb / bs2.a : vec3(0.0);
       vec3 bc3 = bs3.a > 1e-4 ? bs3.rgb / bs3.a : vec3(0.0);
       const vec3 LUM = vec3(0.299, 0.587, 0.114);
-      glow += bc0 * smoothstep(1.02, 1.65, dot(bc0, LUM));
-      glow += bc1 * smoothstep(1.02, 1.65, dot(bc1, LUM));
-      glow += bc2 * smoothstep(1.02, 1.65, dot(bc2, LUM));
-      glow += bc3 * smoothstep(1.02, 1.65, dot(bc3, LUM));
-      col += (glow * 0.25) * uBloomStrength * vec3(1.06, 0.99, 0.90);
+      float lo = mix(1.02, 0.58, uNight);
+      float hi = mix(1.65, 1.32, uNight);
+      glow += bc0 * smoothstep(lo, hi, dot(bc0, LUM));
+      glow += bc1 * smoothstep(lo, hi, dot(bc1, LUM));
+      glow += bc2 * smoothstep(lo, hi, dot(bc2, LUM));
+      glow += bc3 * smoothstep(lo, hi, dot(bc3, LUM));
+      vec3 bloomTint = mix(vec3(1.06, 0.99, 0.90), vec3(1.18, 0.94, 0.68), uNight);
+      col += (glow * 0.25) * uBloomStrength * bloomTint;
     }
 
     // Photographic warm clay vibrance & gentle tonal contrast (solid board only).

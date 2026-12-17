@@ -139,22 +139,59 @@ export const BASE = {
 } as const;
 
 /**
- * Night puzzles (a lit walk): dusk light. Cheap on mobile: no point lights;
- * lanterns and windows glow by emission, and lit cells get a warm ground pool.
+ * Night puzzles (a lit walk): cool moonlit twilight against warm hearth and
+ * lantern pools. Cheap on mobile: no point lights; lanterns and windows glow
+ * by emission + studio bloom, lit cells share a soft amber pool, and lazy
+ * GPU fireflies drift in the overlay pass.
  */
 export const NIGHT = {
-  sun: 0xa9b8e8,
-  sunIntensity: 1.05,
-  sky: 0x8d94c4,
-  ground: 0x6a4e5c,
-  hemiIntensity: 0.5,
-  exposure: 0.9,
-  envIntensity: 0.3,
-  /** Windows always glow at night (0..1). */
-  windowGlow: 0.85,
-  /** Warm pool on a lit cell: colour and strength. */
-  pool: 0xffc66b,
-  poolOpacity: 0.42,
+  /** Silvery-blue moonlight (aimed from upper-right to match the CSS moon). */
+  sun: 0x8ea8ff,
+  sunIntensity: 0.92,
+  sky: 0x4558a8,
+  ground: 0x262044,
+  hemiIntensity: 0.52,
+  exposure: 0.88,
+  envIntensity: 0.36,
+  /** Studio composite grading overrides for cozy twilight contrast + golden bloom. */
+  bloomStrength: 0.28,
+  warmth: -0.02,
+  vibrance: 0.16,
+  contrast: 0.11,
+  /** Windows always glow at night (0..1) and emissive brightness for windows & lanterns. */
+  windowGlow: 1,
+  windowEmissive: 2.65,
+  lampEmissive: 2.85,
+  /** Warm pool on a lit cell: colour, strength, and overlap span in cells. */
+  pool: 0xffb347,
+  poolOpacity: 0.74,
+  poolSize: 1.32,
+  /**
+   * Night halo (additive point, size in cells): soft glow round each lantern's
+   * lamp (`at` in the lantern's own frame). Cottages shine outward via windows
+   * and ground pools without washing out their roofs.
+   */
+  halo: {
+    lamp: { color: 0xffd27a, size: 0.85, opacity: 1, at: [-0.02, 0.51, -0.18] },
+  },
+  /** Moonlit sapphire water palette (0 extra draw calls via existing uniforms). */
+  water: {
+    shallow: 0x487ea8,
+    mid: 0x295280,
+    deep: 0x172f59,
+    foam: 0x9ec0e6,
+  },
+  /** Backdrop gradient for `capture('share')` on night puzzles. */
+  skyBg: {
+    inner: 0x35376c,
+    mid: 0x21234d,
+    outer: 0x111330,
+  },
+  /** Lazy fireflies drifting over the night board (1 GPU overlay draw call). */
+  fireflies: {
+    count: 10,
+    size: 0.12,
+  },
 } as const;
 
 /** How long a mill gate takes to rise once its mill turns. */

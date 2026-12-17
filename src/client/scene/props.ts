@@ -10,7 +10,7 @@ import {
   mergeVertices,
 } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Ground, StructKind } from '../../shared/engine.ts';
-import { BASE, LEVEL, PALETTE } from './look.ts';
+import { BASE, LEVEL, NIGHT, PALETTE } from './look.ts';
 import { buildBreadCrest, buildHangingSign, buildThatchDome } from './bakery.ts';
 import { buildWalker } from './cast.ts';
 import { buildBoulder } from './boulder.ts';
@@ -163,8 +163,8 @@ function windowPaneMaterial(): THREE.MeshStandardMaterial {
 export function setWindowGlow(level: number): void {
   if (!windowPaneMat) return;
   const k = THREE.MathUtils.clamp(Math.max(level, windowFloor), 0, 1);
-  windowPaneMat.color.copy(WINDOW_DARK).lerp(WINDOW_LIT, k * 0.92);
-  windowPaneMat.emissiveIntensity = k * 1.85;
+  windowPaneMat.color.copy(WINDOW_DARK).lerp(WINDOW_LIT, k * 0.96);
+  windowPaneMat.emissiveIntensity = k * (windowFloor > 0 ? NIGHT.windowEmissive : 1.85);
 }
 
 /** Windows never drop below this glow (night puzzles keep them lit). */
@@ -1195,7 +1195,7 @@ function lampMaterial(): THREE.MeshStandardMaterial {
 export function setLampGlow(level: number): void {
   const m = lampMaterial();
   const k = THREE.MathUtils.clamp(level, 0, 1);
-  m.emissiveIntensity = 0.25 + k * 2.2;
+  m.emissiveIntensity = 0.25 + k * NIGHT.lampEmissive;
 }
 
 /** Wooden post with an arm and a glass lantern. */

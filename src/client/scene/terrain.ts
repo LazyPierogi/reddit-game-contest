@@ -211,6 +211,7 @@ export class Terrain {
   private readonly tufts: THREE.InstancedMesh;
   private readonly tuftCasters: THREE.InstancedMesh;
   private readonly shadow: THREE.Mesh;
+  private readonly contact: THREE.Mesh;
 
   constructor(n: number) {
     this.n = n;
@@ -293,7 +294,8 @@ export class Terrain {
     this.tuftCasters.renderOrder = -1;
 
     this.shadow = this.contactShadow();
-    this.group.add(groundMesh, this.water.group, skirtMesh, this.tufts, this.tuftCasters, this.shadow, this.footprint());
+    this.contact = this.footprint();
+    this.group.add(groundMesh, this.water.group, skirtMesh, this.tufts, this.tuftCasters, this.shadow, this.contact);
     this.rebuildGround();
   }
 
@@ -559,6 +561,24 @@ export class Terrain {
     });
   }
 
+  /** Switches floor shadow and water palette between day and night. */
+  setNight(on: boolean): void {
+    const cMat = this.contact.material as THREE.MeshBasicMaterial;
+    const sMat = this.shadow.material as THREE.MeshBasicMaterial;
+    if (on) {
+      cMat.color.setRGB(0.015, 0.015, 0.055);
+      cMat.opacity = 0.85;
+      sMat.color.setRGB(0.02, 0.02, 0.075);
+      sMat.opacity = 0.88;
+    } else {
+      cMat.color.setRGB(110 / 255, 55 / 255, 40 / 255);
+      cMat.opacity = 1;
+      sMat.color.setRGB(145 / 255, 101 / 255, 88 / 255);
+      sMat.opacity = 1;
+    }
+    this.water.setNight(on);
+  }
+
   /** Tight dark contact edge right under the slab, square like the board. */
   private footprint(): THREE.Mesh {
     const size = 128;
@@ -569,16 +589,17 @@ export class Terrain {
     if (ctx) {
       const inner = (size * this.n) / span;
       const o = (size - inner) / 2;
-      ctx.shadowColor = `rgba(110,55,40,${FLOOR_SHADOW.contactAlpha})`;
+      ctx.shadowColor = `rgba(255,255,255,${FLOOR_SHADOW.contactAlpha})`;
       ctx.shadowBlur = size * 0.03;
       ctx.shadowOffsetX = size * 4;
-      ctx.fillStyle = '#000';
+      ctx.fillStyle = '#fff';
       ctx.fillRect(o - size * 4, o, inner, inner);
     }
     const mesh = new THREE.Mesh(
       new THREE.PlaneGeometry(span, span),
       new THREE.MeshBasicMaterial({
         map: new THREE.CanvasTexture(canvas),
+        color: new THREE.Color().setRGB(110 / 255, 55 / 255, 40 / 255),
         transparent: true,
         depthWrite: false,
       })
@@ -596,10 +617,10 @@ export class Terrain {
     if (ctx) {
       const inner = size / FLOOR_SHADOW.size;
       const o = (size - inner) / 2;
-      ctx.shadowColor = `rgba(145,101,88,${FLOOR_SHADOW.alpha})`;
+      ctx.shadowColor = `rgba(255,255,255,${FLOOR_SHADOW.alpha})`;
       ctx.shadowBlur = size * 0.11;
       ctx.shadowOffsetX = size * 4;
-      ctx.fillStyle = '#000';
+      ctx.fillStyle = '#fff';
       ctx.fillRect(o - size * 4, o, inner, inner);
     }
     const tex = new THREE.CanvasTexture(canvas);
@@ -607,6 +628,7 @@ export class Terrain {
       new THREE.PlaneGeometry(this.n * FLOOR_SHADOW.size, this.n * FLOOR_SHADOW.size),
       new THREE.MeshBasicMaterial({
         map: tex,
+        color: new THREE.Color().setRGB(145 / 255, 101 / 255, 88 / 255),
         transparent: true,
         depthWrite: false,
       })

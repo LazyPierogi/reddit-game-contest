@@ -14,7 +14,7 @@
 //    preserving clean alpha for game.css and transparent capture('still') stills.
 
 import * as THREE from 'three';
-import { LIGHT, STUDIO } from './look.ts';
+import { LIGHT, NIGHT, STUDIO } from './look.ts';
 import {
   AO_FRAG,
   BLUR_FRAG,
@@ -147,10 +147,92 @@ export function buildStudioEnvironment(
 }
 
 /**
+ * Cool moonlit twilight PMREM for night puzzles (built lazily once): silvery-blue
+ * moonlight key on the upper-right (matching the CSS moon), indigo-violet sky
+ * dome, and a whisper of warm village bounce from below so shadows stay cozy.
+ */
+function buildNightEnvironment(renderer: THREE.WebGLRenderer): THREE.Texture {
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  pmrem.compileEquirectangularShader();
+
+  const envScene = new THREE.Scene();
+  envScene.background = new THREE.Color(0x1e2450);
+
+  const domeGeo = new THREE.SphereGeometry(28, 24, 16);
+  const pos = domeGeo.getAttribute('position') as THREE.BufferAttribute;
+  const cols = new Float32Array(pos.count * 3);
+  const topCol = new THREE.Color(0x28346e);
+  const midCol = new THREE.Color(0x373c76);
+  const botCol = new THREE.Color(0x1f1938);
+  const tmp = new THREE.Color();
+  for (let i = 0; i < pos.count; i++) {
+    const ny = pos.getY(i) / 28;
+    if (ny >= 0) {
+      tmp.copy(midCol).lerp(topCol, Math.pow(ny, 0.7));
+    } else {
+      tmp.copy(midCol).lerp(botCol, Math.pow(-ny, 0.65));
+    }
+    cols[i * 3] = tmp.r;
+    cols[i * 3 + 1] = tmp.g;
+    cols[i * 3 + 2] = tmp.b;
+  }
+  domeGeo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+  const domeMat = new THREE.MeshBasicMaterial({
+    vertexColors: true,
+    side: THREE.BackSide,
+  });
+  envScene.add(new THREE.Mesh(domeGeo, domeMat));
+
+  const addPanel = (
+    w: number,
+    h: number,
+    color: number,
+    intensity: number,
+    position: [number, number, number]
+  ) => {
+    const geo = new THREE.PlaneGeometry(w, h);
+    const c = new THREE.Color(color).multiplyScalar(intensity);
+    const mat = new THREE.MeshBasicMaterial({
+      color: c,
+      side: THREE.DoubleSide,
+    });
+    const m = new THREE.Mesh(geo, mat);
+    m.position.set(position[0], position[1], position[2]);
+    m.lookAt(0, 0, 0);
+    envScene.add(m);
+  };
+
+  // Upper-right silvery-blue moonlight softbox (matches CSS moon at 78% 15%).
+  const moonDir = new THREE.Vector3(LIGHT.sunLeft, LIGHT.sunUp, -LIGHT.sunBack)
+    .normalize()
+    .multiplyScalar(14);
+  addPanel(10, 8, 0xb8d0ff, 2.8, [moonDir.x, moonDir.y, moonDir.z]);
+
+  // Overhead twilight sky scrim for subtle cool sheen on curved roofs & water.
+  addPanel(16, 16, 0x6f86d6, 0.95, [0, 16, 1]);
+
+  // Whisper of warm amber hearth bounce from below so shadows stay storybook-soft.
+  addPanel(16, 12, 0xd88f52, 0.52, [-8, -7, 8]);
+
+  const rt = pmrem.fromScene(envScene, 0.045);
+  envScene.traverse((o) => {
+    if (o instanceof THREE.Mesh) {
+      o.geometry.dispose();
+      (o.material as THREE.Material).dispose();
+    }
+  });
+  pmrem.dispose();
+  return rt.texture;
+}
+
+/**
  * Full miniature studio rendering pipeline attached to a Diorama's renderer.
  */
 export class StudioPipeline {
   readonly environment: THREE.Texture;
+  private nightEnvironment: THREE.Texture | null = null;
+  private night = false;
+  private celebrationGlow = 0;
   /** Draw calls & triangles from the main 3D scene pass (for perf HUD). */
   readonly stats = { calls: 0, triangles: 0 };
   private readonly renderer: THREE.WebGLRenderer;
@@ -262,6 +344,7 @@ export class StudioPipeline {
         uWarmth: { value: STUDIO.warmth },
         uVibrance: { value: STUDIO.vibrance },
         uContrast: { value: STUDIO.contrast },
+        uNight: { value: 0 },
         uPremultiply: { value: 1 },
       },
     });
@@ -381,15 +464,36 @@ export class StudioPipeline {
     this.staticCacheNeedsRefresh = true;
   }
 
+  /** Switches studio PMREM and composite grading between day and night. */
+  setNight(on: boolean): THREE.Texture {
+    this.night = on;
+    if (on && !this.nightEnvironment) {
+      this.nightEnvironment = buildNightEnvironment(this.renderer);
+    }
+    this.compositeMat.uniforms.uNight!.value = on ? 1 : 0;
+    this.applyGrading();
+    this.invalidateAO();
+    return on && this.nightEnvironment ? this.nightEnvironment : this.environment;
+  }
+
   /** Gentle golden-hour glow swell during victory celebration (0 = normal, 1 = peak). */
   setCelebrationGlow(amount: number): void {
-    const k = THREE.MathUtils.clamp(amount, 0, 1);
-    this.compositeMat.uniforms.uWarmth!.value = STUDIO.warmth + k * 0.036;
-    this.compositeMat.uniforms.uBloomStrength!.value =
-      STUDIO.bloomStrength + k * 0.085;
-    this.compositeMat.uniforms.uVibrance!.value = STUDIO.vibrance + k * 0.06;
+    this.celebrationGlow = THREE.MathUtils.clamp(amount, 0, 1);
+    this.applyGrading();
     this.staticCacheValid = false;
     this.staticCacheNeedsRefresh = true;
+  }
+
+  private applyGrading(): void {
+    const k = this.celebrationGlow;
+    const baseWarmth = this.night ? NIGHT.warmth : STUDIO.warmth;
+    const baseBloom = this.night ? NIGHT.bloomStrength : STUDIO.bloomStrength;
+    const baseVibrance = this.night ? NIGHT.vibrance : STUDIO.vibrance;
+    const baseContrast = this.night ? NIGHT.contrast : STUDIO.contrast;
+    this.compositeMat.uniforms.uWarmth!.value = baseWarmth + k * 0.036;
+    this.compositeMat.uniforms.uBloomStrength!.value = baseBloom + k * 0.085;
+    this.compositeMat.uniforms.uVibrance!.value = baseVibrance + k * 0.06;
+    this.compositeMat.uniforms.uContrast!.value = baseContrast;
   }
 
   /** Resizes offscreen targets to match the renderer drawing buffer. */
@@ -724,6 +828,7 @@ export class StudioPipeline {
 
   dispose(): void {
     this.environment.dispose();
+    this.nightEnvironment?.dispose();
     this.waterTarget.depthTexture = null;
     this.waterTarget.dispose();
     this.opaqueTarget.dispose();

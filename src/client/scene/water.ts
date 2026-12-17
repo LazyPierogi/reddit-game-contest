@@ -9,7 +9,7 @@
 //   independently with precomputed bank-warped coordinates (~70x faster fill tick).
 
 import * as THREE from 'three';
-import { LEVEL, PALETTE } from './look.ts';
+import { LEVEL, NIGHT, PALETTE } from './look.ts';
 
 const WATER_SUBDIV = 4;
 const FIELD_RES = 128;
@@ -608,6 +608,15 @@ totalEmissiveRadiance += wPaleAqua * (wAquaRibbon * 0.12 + wMeniscus * 0.11) + u
   rebuild(topPositions: Float32Array, rimIndices: readonly number[]): void {
     this.rebuildDepth();
     this.rebuildRim(topPositions, rimIndices);
+  }
+
+  /** Switches water surface and rim tint between sunlit day and moonlit night. */
+  setNight(on: boolean): void {
+    this.uniforms.uShallow.value.setHex(on ? NIGHT.water.shallow : PALETTE.waterShallow);
+    this.uniforms.uMid.value.setHex(on ? NIGHT.water.mid : PALETTE.water);
+    this.uniforms.uDeep.value.setHex(on ? NIGHT.water.deep : PALETTE.waterDeep);
+    this.uniforms.uFoam.value.setHex(on ? NIGHT.water.foam : PALETTE.waterFoam);
+    this.rimMat.color.setHex(on ? 0x7a9ad6 : 0xffffff);
   }
 
   tick(dt: number): void {
