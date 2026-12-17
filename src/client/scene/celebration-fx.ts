@@ -177,6 +177,8 @@ export function goalLandmarkCells(board: Board, goal: Goal): number[] {
       );
     case 'walk':
       return [parseCell(goal.to, n)];
+    case 'sheep':
+      return [parseCell(goal.to, n)];
     case 'houses': {
       const seed = parseCell(goal.home, n);
       const comp = [seed];

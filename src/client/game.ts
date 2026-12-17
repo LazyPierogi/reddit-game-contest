@@ -7,6 +7,7 @@ import {
   apply,
   check,
   evaluate,
+  isNight,
   parseCell,
   remaining,
   replay,
@@ -25,7 +26,7 @@ import {
 } from '../shared/engine.ts';
 import { init, loggedIn, onReddit, save, share } from './net.ts';
 import { createToolIcon } from './icons.ts';
-import { GOAL_RULE, TOOL_LABEL } from './onboarding/content.ts';
+import { GOAL_RULE, PIECE_RULE, readMs, TOOL_LABEL } from './onboarding/content.ts';
 import { convexHull, type Pt } from './onboarding/geometry.ts';
 import { Guide } from './onboarding/guide.ts';
 import { Hand } from './onboarding/hand.ts';
@@ -245,6 +246,18 @@ function buildLabels(board: Board): void {
           text = 'Jetty';
           height = 0.7;
           break;
+        case 'fold':
+          text = 'Sheepfold';
+          height = 0.8;
+          break;
+        case 'garden':
+          text = 'Garden';
+          height = 0.6;
+          break;
+        case 'millgate':
+          text = 'Mill gate';
+          height = 1.5;
+          break;
         default:
           break;
       }
@@ -271,10 +284,13 @@ function peekLabel(cell: number): boolean {
   if (!l) return false;
   diorama.bounce(cell);
   l.el.classList.add('peek');
+  const struct = state.board.cells[cell]?.struct;
+  const rule = struct ? PIECE_RULE[struct] : undefined;
+  if (rule) lane.set({ kind: 'notice', text: rule, ttl: readMs(rule), clearOnToolPick: true });
   clearTimeout(peekTimers.get(cell));
   peekTimers.set(
     cell,
-    window.setTimeout(() => l.el.classList.remove('peek'), PEEK_MS)
+    window.setTimeout(() => l.el.classList.remove('peek'), rule ? readMs(rule) : PEEK_MS)
   );
   return true;
 }
@@ -296,8 +312,9 @@ function showGoal(g: Goal): void {
 }
 
 /**
- * After a run: a walker that was stopped by masonry gets that masonry lit up,
- * with the reason in words. Rivers and houses name nothing here.
+ * After a run: a walker that was stopped by a stone wall or a shut mill gate
+ * gets it lit up, with the reason in words. Rivers and houses name nothing
+ * here. The pickaxe is named only when today's tray has one.
  */
 function showBlockers(board: Board): void {
   const lit = new Set<number>();
@@ -306,7 +323,7 @@ function showBlockers(board: Board): void {
     if (g.type !== 'walk') continue;
     const from = parseCell(g.from, board.size);
     const to = parseCell(g.to, board.size);
-    if (walkRoute(board, from, to).ok) continue;
+    if (walkRoute(board, from, to, g.lit === true).ok) continue;
     const cells = walkBlockers(board, from, to);
     if (cells.length === 0) continue;
     who ??= board.cells[from]?.who ?? null;
@@ -316,17 +333,28 @@ function showBlockers(board: Board): void {
   const cells = [...lit];
   diorama.setHighlights(cells);
   diorama.flagProps(cells);
-  lane.set({
-    kind: 'notice',
-    text: `A wall stops ${who ?? 'the walker'}. The pickaxe can open it.`,
-    ttl: 3400,
-    clearOnToolPick: true,
-  });
+  const text = blockerText(cells.map((i) => board.cells[i]?.struct ?? null), who ?? 'the walker');
+  const ttl = readMs(text);
+  lane.set({ kind: 'notice', text, ttl, clearOnToolPick: true });
   clearTimeout(goalTimer);
   goalTimer = window.setTimeout(() => {
     diorama.flagProps([]);
     refreshTargets();
-  }, 3400);
+  }, ttl);
+}
+
+/** Why the walker stopped, in words, for the cells walkBlockers lit. */
+/** The puzzle's walks: the diorama flags the landings they use. */
+function walksOf(p: Puzzle): (Goal & { type: 'walk' })[] {
+  return [p.main, ...p.stars].filter((g): g is Goal & { type: 'walk' } => g.type === 'walk');
+}
+
+function blockerText(kinds: readonly (string | null)[], who: string): string {
+  if (kinds.includes('millgate'))
+    return `The mill gate is shut. Put a mill right beside it and give the mill water: its wheel lifts the gate.`;
+  return (puzzle.set.pickaxe ?? 0) > 0
+    ? `A wall stops ${who}. The pickaxe can open it.`
+    : `A wall stops ${who}. Find another way around.`;
 }
 
 // ---------------------------------------------------------------- guidance
@@ -1106,11 +1134,15 @@ async function start(): Promise<void> {
   const data = await init();
   dayKey = data.dayKey;
   puzzle = puzzleForDay(dayKey);
+  // The local editor also opens the week 2 verb demos (ids 9 to 12).
+  let editorPuzzles: readonly Puzzle[] = PUZZLES;
   if (import.meta.env.VITE_LOCAL_EDITOR === '1') {
+    const { VERB_DEMOS } = await import('../shared/verb-demos.ts');
+    editorPuzzles = [...PUZZLES, ...VERB_DEMOS];
     const askedId = Number(
       new URLSearchParams(window.location.search).get('puzzle')
     );
-    const matched = PUZZLES.find((p) => p.id === askedId);
+    const matched = editorPuzzles.find((p) => p.id === askedId);
     if (matched) puzzle = matched;
   }
   const restored = replay(puzzle, data.progress?.actions ?? []);
@@ -1124,6 +1156,8 @@ async function start(): Promise<void> {
   renderGoals(data.progress?.best ?? null);
   // Keep the first lesson's targets visible, especially on short phones.
   setNote(!guide.introActive && actions.length === 0 && !data.progress?.best);
+  diorama.setNight(isNight(puzzle));
+  diorama.setWalks(walksOf(puzzle));
   diorama.sync(state.board);
   diorama.settleWater();
   buildLabels(state.board);
@@ -1151,6 +1185,8 @@ async function start(): Promise<void> {
       ui.sceneLine.textContent = puzzle.scene;
       livedActions = '';
       showResult(null);
+      diorama.setNight(isNight(puzzle));
+      diorama.setWalks(walksOf(puzzle));
       diorama.sync(state.board);
       diorama.settleWater();
       buildLabels(state.board);
@@ -1160,11 +1196,11 @@ async function start(): Promise<void> {
     };
 
     editor = mountEditor({
-      puzzles: PUZZLES,
+      puzzles: editorPuzzles,
       getPuzzle: () => puzzle,
       applyPuzzle: applyEditedPuzzle,
       selectPuzzleById: (id) => {
-        const found = PUZZLES.find((p) => p.id === id);
+        const found = editorPuzzles.find((p) => p.id === id);
         if (found) {
           const url = new URL(window.location.href);
           url.searchParams.set('puzzle', String(id));

@@ -26,14 +26,37 @@ Empty cells are **meadow** (walkable ground). The player places:
 | --- | --- | --- |
 | Water | Joins water neighbours into a channel. The boat sails on it. Blocks walkers. | No |
 | Stone wall | Thin masonry wall in a cell. Blocks water and walkers (a wall on water stops the flow). | Yes: becomes a gate or water arch |
-| Masonry block | Old stone building (granary, gatehouse). Blocks water and walkers. Nobody walks on top (rule since 2026-12-04). Start piece only: placed by the player it never helps. | Yes: on meadow an archway for walkers, on water an arch for the river and the boat |
 | Bridge | Spans the river (rule since 2026-12-04): only on a water cell with land on both sides along one axis and river (water or the spring) on at least one side of the other axis. So it fits a straight stretch or the end of a river, never a bend, the board edge, or a lone puddle. Walkers step on and off only at its two ends; the boat passes under. Refusal: "A bridge needs land on both sides of the river". The jetty is not a bank (Mario, 2026-12-08): nobody walks on it, so a bridge never ends there; refusal "Nobody walks on the jetty, so a bridge can’t end there". | No |
 | House | Needs ground. Counts for house clusters. Stands on the riverbank when it touches flowing water or the spring (2026-12-08). | No |
 | Tree | Needs ground. Counts for forest clusters. | No |
 | Mill | Must touch water. Turns when the channel flows past it. | No |
-| Pickaxe (use) | One strike on stone. See Pickaxe Rules. | n/a |
+| Landing | Week 2 verb. See Week 2 Verbs. | No |
+| Fence | Week 2 verb. See Week 2 Verbs. | No |
+| Lantern | Week 2 verb. See Week 2 Verbs. | No |
+| Pickaxe (use) | One strike on a stone wall. See Pickaxe Rules. | n/a |
 
-Fixed per puzzle: spring (water source), jetty or other destinations, character homes, landmarks (for example an old oak), and landscape (next section).
+Fixed per puzzle: spring (water source), jetty or other destinations, character homes, landmarks (for example an old oak), the sheepfold and the garden, mill gates, start landings, and landscape (next section).
+
+The masonry block left the game on 2026-12-17 (Mario): it did the same job as the wall. Its place is taken by the mill gate (Week 2 Verbs).
+
+### Week 2 Verbs (decided 2026-12-17)
+
+Four verbs chosen by Mario from a brainstorm of ten. Each adds a new kind of "aha", not one more piece to place. Verbs come in one puzzle at a time; combinations follow later.
+
+**Landing (`landing`).** The player places it on dry meadow (not in reeds, rock is fine); a puzzle may also start with one (`start`). People walk over it. Mario's own boat is the ferry (Mario, 2026-12-17): no second boat. On Bring to life the boat sails from the spring toward the jetty and calls at every landing beside its way where someone gets on or off. It waits for the rider, they step in, it sails on, they step out, and the boat carries on to the jetty. So a ride goes one way only: from a landing to one the boat passes later, or across to the other bank of the same water cell. A walk takes at most one ride, and only when it cannot get there on foot (`walkRoute`, `boatStops`). Sheep never ride. Look: flat stones on the bank (the rock ground look), a short plank step over the water, a mooring post and a flag pole. The flag is the rule made visible (Mario, 2026-12-17, after playtest): a walk's landings fly flags as the walk will use them (`landingRoles`). A blue pennant where the walker boards, a red swallowtail where they get off, furled at the foot of the pole for a landing no walk uses. The flag runs up its pole when the landing gets its job, so the player sees the moment it starts to work. A landing the boat passes before the boarding one never raises its flag. The plank faces the water cell where the boat calls, and people step on and off at its end. When no ride gets the walker there, Bring to life still shows the boat's part: they ride to the next stop and stand there, stuck (both landings on one bank), or wait on the boarding landing when the boat goes nowhere from it. The boat pulls in to a landing and the jetty in one glide, not a stop and a nudge. No boat is moored at a landing, so nothing overlaps the sailing boat, and it never reads as the jetty. The first landing puzzle has no bridge (Mario).
+Aha: the river stops being an obstacle and becomes a road, and Mario's boat gets a second job.
+
+**Fence and sheep (`fence`, anchors `fold` and `garden`, goal `sheep`).** Goal "The sheep stay out of the garden": the sheep leave the fold and must not reach the target cell. Sheep walk like people (bridges, open gates, carved gates, bushes, reeds) but never pass a fence and never board a boat. The player places a fence on dry meadow (not in reeds). People open the wicket and walk through a fence (Mario: fence with a wicket); water, houses, trees, mills and walls stop sheep too. So a fence differs from a wall: a wall stops everybody, a fence only animals.
+Aha: cut the map instead of connecting it; the river is the best fence.
+
+**Lantern (`lantern`, goal `walk` with `lit: true`).** A night puzzle is one with a lit walk (`isNight`). A lantern stands on dry meadow (not in reeds), people walk past it, and it lights its own cell and the four around it. The windows of every house (homes included, the bakery not) light the cells beside it (Mario: windows glow). A lit walk keeps to lit cells; a landing at either end of a ride must be lit, the water need not be. Light is a material, like water: at night every lit cell shows a warm pool while the player builds.
+Aha: a row of houses lights the street, so houses and lanterns compete for the same cells.
+
+**Mill gate (`millgate`, start piece only).** The masonry block's successor: a wooden lift gate on meadow (Mario: meadow only in version 1; a water lock for the boat may come later). It opens while a mill orthogonally beside it turns (the anchor mill or a player's mill touching flowing water). Open, it lets people and sheep through. The pickaxe does nothing to it (no crack). The rule must read in the world, not only in text (Mario, 2026-12-17): two posts, a cross beam, a plank door on ropes and a winding drum with a cog at each end, so the gate visibly waits for a drive. A mill placed beside it gets a wooden drive shaft from the drum into its wall at once, before Bring to life. On Bring to life the wheel turns, the drum winds, the door rises, then people walk: a chain the player can follow. A walker stopped by a shut gate gets the gate lit with "put a mill right beside it and give the mill water"; the pickaxe is named only when the tray has one.
+Aha: water opens the door.
+
+Proof: `src/shared/verbs.test.ts` (rules and solver), and the solver was fuzzed against a brute-force search on 2,100 random 4x4 boards (2026-12-17). Known solver gap: a bridge on a puddle (water not joined to the spring) is never tried; it can matter only with a sheep goal. Demo boards, one per verb, live in `src/shared/verb-demos.ts` (local editor only, `?puzzle=9` to `12`).
+
 
 ### Landscape (decided 2026-12-07)
 
@@ -132,7 +155,7 @@ Empty cells are plain meadow. Where two taken cells touch, even only at a corner
 
 The tool is a **pickaxe**, not a hammer: it reads as "dig into stone", not "build".
 
-1. **Material rule:** the pickaxe affects only masonry (v0: stone wall and masonry block). Wood, houses, trees, water, meadow, and decor are immune.
+1. **Material rule:** the pickaxe affects only stone walls (the masonry block left on 2026-12-17; the mill gate opens by its mill, never by the pickaxe). Wood, houses, trees, water, meadow, and decor are immune.
 2. **Anchor rule:** fixed puzzle tiles (spring, jetty, character homes, landmarks) are never affected, whatever their material.
 3. **Sculpt, never destroy:** one strike cuts one opening, and the object stays. The result depends on context: masonry (wall or block) on meadow becomes a passage for walkers (gate, archway), masonry on water becomes an arch for the river and the boat. Nobody walks on top of masonry. A carved object cannot be struck again. Removing an object is a different verb: undo.
 4. **Resource:** uses come from the daily set (for example 0 to 3). Undo refunds them.

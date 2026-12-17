@@ -19,7 +19,7 @@ export const PAPER_PUZZLES: readonly Puzzle[] = [
       { kind: 'bakery', cell: 'E3' },
     ],
     start: [],
-    set: { water: 6, bridge: 1, block: 1, house: 2, mill: 1, pickaxe: 1 },
+    set: { water: 6, bridge: 1, wall: 1, house: 2, mill: 1, pickaxe: 1 },
     main: { type: 'boat', text: 'The boat reaches the jetty' },
     stars: [
       {
@@ -56,7 +56,7 @@ export const PAPER_PUZZLES: readonly Puzzle[] = [
       { kind: 'wall', cell: 'C4' },
       { kind: 'wall', cell: 'C5' },
     ],
-    set: { water: 4, block: 1, house: 2, tree: 3, pickaxe: 2 },
+    set: { water: 4, wall: 1, house: 2, tree: 3, pickaxe: 2 },
     main: { type: 'mill', text: "Barb's mill turns" },
     stars: [
       {
@@ -87,7 +87,7 @@ export const PAPER_PUZZLES: readonly Puzzle[] = [
       { kind: 'wall', cell: 'D2' },
       { kind: 'wall', cell: 'D3' },
     ],
-    set: { water: 9, block: 1, house: 3, mill: 1, pickaxe: 2 },
+    set: { water: 9, wall: 1, house: 3, mill: 1, pickaxe: 2 },
     main: { type: 'boat', text: 'The lantern boat reaches the jetty' },
     stars: [
       {

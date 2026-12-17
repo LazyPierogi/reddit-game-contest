@@ -34,6 +34,16 @@ body {
   -webkit-tap-highlight-color: transparent;
 }
 
+/* Night puzzles (a lit walk): a dusky backdrop behind the glowing village. */
+body.night {
+  background: radial-gradient(
+    160% 130% at 34% 26%,
+    #6d6a9c 0%,
+    #4c4a78 46%,
+    #33315a 100%
+  );
+}
+
 /* Expanded mode only: the board owns its gestures here. */
 #scene {
   position: fixed;

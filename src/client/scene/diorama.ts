@@ -4,7 +4,13 @@
 import * as THREE from 'three';
 import {
   flowDistances,
+  litCells,
   neighbors,
+  openGates,
+  boatStops,
+  landingRoles,
+  type BoatStop,
+  type LandingRole,
   walkable,
   type Board,
   type Cell,
@@ -21,12 +27,14 @@ import {
   type StaticBatch,
 } from './batch.ts';
 import { CelebrationController } from './celebration.ts';
-import { BASE, CAMERA, CAPTURE, LEVEL, LIGHT, MOTION, PALETTE, STUDIO } from './look.ts';
+import { BASE, CAMERA, CAPTURE, GATE, HOIST, LEVEL, LIGHT, MOTION, NIGHT, PALETTE, STUDIO } from './look.ts';
 import {
   baseKind,
   buildProp,
   contactShadowMaterial,
   propSignature,
+  setLampGlow,
+  setWindowFloor,
   tickFoam,
   type PropSpec,
 } from './props.ts';
@@ -99,6 +107,19 @@ export class Diorama {
   private readonly opts: DioramaOptions;
   private readonly studio: StudioPipeline;
   private readonly sun = new THREE.DirectionalLight(LIGHT.sun, LIGHT.sunIntensity);
+  private readonly hemi = new THREE.HemisphereLight(
+    LIGHT.sky,
+    LIGHT.ground,
+    LIGHT.hemiIntensity
+  );
+  /** Sun strength at rest: day or night. The celebration glows from it. */
+  private sunBase: number = LIGHT.sunIntensity;
+  /** Night puzzle: dusk light, glowing lanterns and windows, lit ground. */
+  private night = false;
+  /** Warm pools on lit cells (night only). */
+  private pools: THREE.InstancedMesh | null = null;
+  /** Gate props whose doors are up, unmasked from the static batch. */
+  private raisedGates = new Set<THREE.Object3D>();
   private readonly world = new THREE.Group();
   private readonly propsGroup = new THREE.Group();
   private readonly celebration = new CelebrationController();
@@ -183,11 +204,7 @@ export class Diorama {
     this.scene.environment = this.studio.environment;
     this.scene.environmentIntensity = STUDIO.envIntensity;
 
-    const hemi = new THREE.HemisphereLight(
-      LIGHT.sky,
-      LIGHT.ground,
-      LIGHT.hemiIntensity
-    );
+    const hemi = this.hemi;
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(LIGHT.shadowMapPx, LIGHT.shadowMapPx);
     this.sun.shadow.radius = LIGHT.shadowRadius;
@@ -250,6 +267,7 @@ export class Diorama {
       disposePropTree(p.obj);
     });
     this.props.clear();
+    this.raisedGates.clear();
     this.groundProps.forEach((p) => {
       this.propsGroup.remove(p.obj);
       disposePropTree(p.obj);
@@ -289,12 +307,60 @@ export class Diorama {
     this.highlight.count = 0;
     this.highlight.renderOrder = 3;
     this.world.add(this.highlight);
+    if (this.pools) {
+      this.world.remove(this.pools);
+      this.pools.geometry.dispose();
+    }
+    this.pools = new THREE.InstancedMesh(
+      new THREE.PlaneGeometry(1.25, 1.25),
+      poolMaterial(),
+      n * n
+    );
+    this.pools.count = 0;
+    this.pools.renderOrder = 2;
+    this.world.add(this.pools);
     const s = this.sun.shadow.camera;
     s.left = s.bottom = -n * 0.74;
     s.right = s.top = n * 0.74;
     s.updateProjectionMatrix();
     this.fit();
     this.markDirty();
+  }
+
+  /** The puzzle's walks: their landings fly flags (see landingRoles). */
+  private walks: readonly { from: string; to: string; lit?: boolean }[] = [];
+
+  /** Sets the walks whose landings fly flags; call before sync() for a new puzzle. */
+  setWalks(walks: readonly { from: string; to: string; lit?: boolean }[]): void {
+    this.walks = walks;
+  }
+
+  /**
+   * A landing's flag runs up its pole when the landing gets a job (people
+   * board or get off here): the player sees the moment it starts to work.
+   */
+  private hoist(obj: THREE.Object3D): void {
+    const flag = obj.getObjectByName('landingFlag');
+    if (!flag) return;
+    // Fly the cloth toward the camera, a little turned for depth, so the
+    // pole never hides it, whichever way the landing faces.
+    obj.updateWorldMatrix(true, false);
+    const eye = flag.parent!.worldToLocal(this.camera.position.clone()).sub(flag.position);
+    flag.rotation.y = Math.atan2(eye.x, eye.z) + HOIST.turn;
+    if (prefersReducedMotion()) return;
+    const top = flag.position.y;
+    const low = flag.userData.low as number;
+    const total = HOIST.delayMs + HOIST.ms;
+    const pose = (u: number) => {
+      // Pulled up hand over hand: slow start, slow stop at the top...
+      flag.position.y = low + (top - low) * easeInOut(u);
+      // ...and the cloth opens in the breeze as it rises, with a small flutter past full.
+      flag.scale.x = HOIST.furled + (1 - HOIST.furled) * easeOutBack(Math.min(1, u * 1.25));
+    };
+    pose(0);
+    void this.animate(total, (t) => {
+      pose(Math.max(0, (t * total - HOIST.delayMs) / HOIST.ms));
+    });
   }
 
   /** Shows a board. `placed` gets the squish-in animation. */
@@ -315,11 +381,13 @@ export class Diorama {
 
     // Compute river flow distances once for both prop orientations and water fill.
     const dist = flowDistances(board);
+    const stops = boatStops(board);
+    const roles = landingRoles(board, this.walks);
     let propsChanged = false;
 
     // Props: rebuild only cells whose look changed.
     board.cells.forEach((cell, i) => {
-      const spec = cell.struct ? specFor(board, i, cell, dist) : null;
+      const spec = cell.struct ? specFor(board, i, cell, dist, stops, roles) : null;
       const sig = spec ? propSignature(spec) : '';
       const old = this.props.get(i);
       if ((old?.sig ?? '') === sig) return;
@@ -327,6 +395,7 @@ export class Diorama {
       if (old) {
         this.propsGroup.remove(old.obj);
         disposePropTree(old.obj);
+        this.raisedGates.delete(old.obj);
       }
       if (!spec) {
         this.props.delete(i);
@@ -347,11 +416,16 @@ export class Diorama {
         bubble: obj.getObjectByName('bubble') ?? null,
       });
       if (i === placed) this.squish(obj);
+      if (spec.kind === 'landing' && (spec.links ?? 0) > 0) this.hoist(obj);
     });
 
     // Rock and reeds never change; reeds sit lower once water reaches them.
     board.cells.forEach((cell, i) => {
-      const covered = cell.ground === 'rock' && cell.struct !== null && hasBase(cell);
+      // A landing brings its own flat stones (props.landing).
+      const covered =
+        cell.ground === 'rock' &&
+        cell.struct !== null &&
+        (hasBase(cell) || cell.struct === 'landing');
       const spec: PropSpec | null =
         cell.ground && !covered
         ? {
@@ -446,6 +520,104 @@ export class Diorama {
       )
     );
     this.updateSpinning();
+    this.syncPools();
+    this.markDirty();
+  }
+
+  /**
+   * Night puzzles: dusk light, lanterns and windows glow, and every lit cell
+   * gets a warm pool on the ground. Light is a material, like water: it always
+   * shows, so the player sees the lit way while building.
+   */
+  setNight(on: boolean): void {
+    this.night = on;
+    this.sunBase = on ? NIGHT.sunIntensity : LIGHT.sunIntensity;
+    this.sun.intensity = this.sunBase;
+    this.sun.color.set(on ? NIGHT.sun : LIGHT.sun);
+    this.hemi.color.set(on ? NIGHT.sky : LIGHT.sky);
+    this.hemi.groundColor.set(on ? NIGHT.ground : LIGHT.ground);
+    this.hemi.intensity = on ? NIGHT.hemiIntensity : LIGHT.hemiIntensity;
+    this.renderer.toneMappingExposure = on ? NIGHT.exposure : LIGHT.exposure;
+    this.scene.environmentIntensity = on ? NIGHT.envIntensity : STUDIO.envIntensity;
+    setLampGlow(on ? 1 : 0);
+    setWindowFloor(on ? NIGHT.windowGlow : 0);
+    document.body.classList.toggle('night', on);
+    this.syncPools();
+    this.shadowsDirty = true;
+    this.studio.invalidateAO();
+    this.markDirty();
+  }
+
+  private syncPools(): void {
+    const pools = this.pools;
+    if (!pools) return;
+    const lit = this.night && this.board ? [...litCells(this.board)] : [];
+    const m = new THREE.Matrix4();
+    const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI / 2, 0, 0));
+    const one = new THREE.Vector3(1, 1, 1);
+    lit.forEach((i, k) => {
+      m.compose(this.cellPosition(i, this.markY(i) + 0.012), q, one);
+      pools.setMatrixAt(k, m);
+    });
+    pools.count = lit.length;
+    pools.instanceMatrix.needsUpdate = true;
+    this.waterOverlayDirty = true;
+  }
+
+  /**
+   * Bring to life: mill gates whose mill turns lift their doors. Call after
+   * setMillsRunning(true); resolves when the doors are up.
+   */
+  async openGates(): Promise<void> {
+    if (!this.board) return;
+    const doors = [...openGates(this.board)].flatMap((i) => {
+      const entry = this.props.get(i);
+      const door = entry?.obj.getObjectByName('gateDoor');
+      if (!entry || !door || this.raisedGates.has(entry.obj)) return [];
+      door.userData.y0 ??= door.position.y;
+      return [
+        {
+          obj: entry.obj,
+          door,
+          y0: door.userData.y0 as number,
+          drum: entry.obj.getObjectByName('gateDrum') ?? null,
+          rope: entry.obj.getObjectByName('gateRope') ?? null,
+        },
+      ];
+    });
+    if (doors.length === 0) return;
+    doors.forEach((d) => {
+      this.maskProp(d.obj);
+      this.raisedGates.add(d.obj);
+    });
+    await this.animateScaled(GATE.riseMs, (t) => {
+      const e = easeInOut(t);
+      doors.forEach((d) => {
+        const rise = (d.door.userData.rise as number) * e;
+        d.door.position.y = d.y0 + rise;
+        // The drum winds the ropes in as the door rises.
+        if (d.drum) d.drum.rotation.z = -e * GATE.drumTurns * Math.PI * 2;
+        if (d.rope) {
+          const len = d.rope.userData.len as number;
+          d.rope.scale.y = Math.max(0.02, (len - rise) / len);
+        }
+      });
+    });
+    this.markDirty();
+  }
+
+  /** Lowers every raised gate door (the player builds again). */
+  closeGates(): void {
+    this.raisedGates.forEach((obj) => {
+      const door = obj.getObjectByName('gateDoor');
+      if (door) door.position.y = door.userData.y0 as number;
+      const drum = obj.getObjectByName('gateDrum');
+      if (drum) drum.rotation.z = 0;
+      const rope = obj.getObjectByName('gateRope');
+      if (rope) rope.scale.y = 1;
+      this.unmaskProp(obj);
+    });
+    this.raisedGates.clear();
     this.markDirty();
   }
 
@@ -454,6 +626,7 @@ export class Diorama {
    * builds and turn only after Bring to life (playtest 2026-12-09).
    */
   setMillsRunning(on: boolean): void {
+    if (!on) this.closeGates();
     if (this.millsRunning === on) return;
     this.millsRunning = on;
     this.updateSpinning();
@@ -686,7 +859,7 @@ export class Diorama {
       onGoalBeat,
       onGlow: (level) => {
         this.studio.setCelebrationGlow(level);
-        this.sun.intensity = LIGHT.sunIntensity * (1 + level * 0.14);
+        this.sun.intensity = this.sunBase * (1 + level * 0.14);
       },
     });
     if (!reduced) {
@@ -706,7 +879,7 @@ export class Diorama {
   /** Stops the celebration choreography and restores lighting & camera zoom. */
   stopCelebration(instant = false): void {
     this.celebration.stop();
-    this.sun.intensity = LIGHT.sunIntensity;
+    this.sun.intensity = this.sunBase;
     this.showcase = null;
     if (this.zoomScale !== 1) {
       if (instant) {
@@ -1356,7 +1529,7 @@ export class Diorama {
     if (!cell) return BASE.top;
     if (cell.struct === 'wall')
       return cell.base === 'water' ? LEVEL.water : BASE.top;
-    if (cell.struct === 'block') return LEVEL.blockTop;
+    if (cell.struct === 'millgate') return LEVEL.gateTop;
     if (cell.base === 'water') return LEVEL.water;
     return Math.max(this.standY(i), BASE.top);
   }
@@ -1364,7 +1537,7 @@ export class Diorama {
   private surfaceY(i: number): number {
     const cell = this.board?.cells[i];
     if (!cell) return 0;
-    if (cell.struct === 'block') return LEVEL.blockTop;
+    if (cell.struct === 'millgate') return LEVEL.gateTop;
     if (cell.struct === 'wall') return 0.34;
     if (cell.base === 'water') return LEVEL.water;
     return this.standY(i);
@@ -1585,24 +1758,37 @@ function specFor(
   board: Board,
   i: number,
   cell: Cell,
-  flowing: ReadonlyMap<number, number>
+  flowing: ReadonlyMap<number, number>,
+  stops: readonly BoatStop[],
+  roles: ReadonlyMap<number, LandingRole>
 ): PropSpec {
   const alongX = isWater(toward(board, i, 1)) || isWater(toward(board, i, 3));
-  const alongZ = isWater(toward(board, i, 0)) || isWater(toward(board, i, 2));
   let turn = 0;
+  let links = 0;
   switch (cell.struct) {
     case 'bridge':
       // The deck model runs along x; a 'col' bridge joins the cells above and below.
       turn = cell.span === 'col' ? 1 : 0;
       break;
-    case 'block': {
-      // The opening model runs along x. On water it follows the river; on
-      // meadow it crosses the wall or hedge line the building stands in.
+    case 'millgate': {
+      // The opening model runs along x and crosses the wall or hedge line
+      // the gate stands in.
       const line = (c: Cell | undefined) =>
-        c?.struct === 'wall' || c?.struct === 'block' || c?.struct === 'tree';
-      if (cell.base === 'water') turn = alongZ && !alongX ? 1 : 0;
-      else if (line(toward(board, i, 1)) || line(toward(board, i, 3))) turn = 1;
-      else turn = 0;
+        c?.struct === 'wall' || c?.struct === 'millgate' || c?.struct === 'tree';
+      turn = line(toward(board, i, 1)) || line(toward(board, i, 3)) ? 1 : 0;
+      links = [0, 1, 2, 3].reduce((m, d) => {
+        const s = toward(board, i, d)?.struct;
+        return s === 'mill' || s === 'millA' ? m | (1 << d) : m;
+      }, 0);
+      break;
+    }
+    case 'fence': {
+      // The rails run along x: follow neighbouring fences or walls.
+      const line = (c: Cell | undefined) =>
+        c?.struct === 'fence' || c?.struct === 'wall';
+      const x = line(toward(board, i, 1)) || line(toward(board, i, 3));
+      const z = line(toward(board, i, 0)) || line(toward(board, i, 2));
+      turn = !x && z ? 1 : 0;
       break;
     }
     case 'wall': {
@@ -1619,16 +1805,29 @@ function specFor(
     }
     case 'mill':
     case 'millA':
+    case 'landing':
     case 'jetty': {
       const n = board.size;
       const dirs = [i + n, i + 1, i - n, i - 1];
+      // A landing beside the spring faces the spring: it is river too.
+      const spring = (c: Cell | undefined) =>
+        cell.struct === 'landing' && c?.struct === 'spring';
       const flowDir = [0, 1, 3, 2].find((d) => {
         const c = toward(board, i, d);
-        return c && isWater(c) && flowing.has(dirs[d]!);
+        return (c && isWater(c) && flowing.has(dirs[d]!)) || spring(c);
       });
       turn =
         flowDir ??
         firstTurn(board, i, (c) => isWater(c), cell.struct === 'jetty' ? 3 : 0);
+      if (cell.struct === 'landing') {
+        // The plank reaches to where Mario's boat calls, so people step
+        // on and off right at its end.
+        const stop = stops.find((s) => s.cell === i);
+        const at = stop ? dirs.indexOf(stop.water) : -1;
+        if (at >= 0) turn = at;
+        const role = roles.get(i);
+        links = role === 'board' ? 1 : role === 'alight' ? 2 : 0;
+      }
       break;
     }
     case 'house':
@@ -1646,5 +1845,32 @@ function specFor(
     turn,
     who: cell.who,
     seed: i,
+    links,
   };
+}
+
+let poolMat: THREE.MeshBasicMaterial | null = null;
+/** Soft warm light pool for a lit cell at night (additive, no depth write). */
+function poolMaterial(): THREE.MeshBasicMaterial {
+  if (poolMat) return poolMat;
+  const s = 128;
+  const el = document.createElement('canvas');
+  el.width = el.height = s;
+  const ctx = el.getContext('2d')!;
+  const g = ctx.createRadialGradient(s / 2, s / 2, 0, s / 2, s / 2, s / 2);
+  g.addColorStop(0, 'rgba(255,255,255,1)');
+  g.addColorStop(0.55, 'rgba(255,255,255,0.6)');
+  g.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, s, s);
+  const tex = new THREE.CanvasTexture(el);
+  poolMat = new THREE.MeshBasicMaterial({
+    map: tex,
+    color: NIGHT.pool,
+    transparent: true,
+    opacity: NIGHT.poolOpacity,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  return poolMat;
 }

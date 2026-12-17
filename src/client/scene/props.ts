@@ -33,10 +33,13 @@ export type PropSpec = {
   turn: number;
   who: string | null;
   seed: number;
+  /** Mill gate: world directions (bit 0 +z, 1 +x, 2 -z, 3 -x) that hold a
+   *  mill. Landing: 1 where a walker boards Mario's boat, 2 where one gets off. */
+  links?: number;
 };
 
 export const propSignature = (s: PropSpec) =>
-  `${s.kind}|${s.carved ? 1 : 0}|${s.onWater ? 1 : 0}|${s.turn}|${s.who ?? ''}`;
+  `${s.kind}|${s.carved ? 1 : 0}|${s.onWater ? 1 : 0}|${s.turn}|${s.who ?? ''}|${s.links ?? 0}`;
 
 /** Shape constants that tune the look, grouped by object. */
 const SHAPE = {
@@ -140,6 +143,8 @@ function thatchMaterial(): THREE.MeshStandardMaterial {
 const WINDOW_DARK = new THREE.Color(0x2a1a10);
 const WINDOW_LIT = new THREE.Color(0xfae08c);
 let windowPaneMat: THREE.MeshStandardMaterial | null = null;
+/** Lowest window glow: 0 by day, lit at night (`setWindowFloor`). */
+let windowFloor = 0;
 function windowPaneMaterial(): THREE.MeshStandardMaterial {
   if (!windowPaneMat) {
     windowPaneMat = new THREE.MeshStandardMaterial({
@@ -156,9 +161,16 @@ function windowPaneMaterial(): THREE.MeshStandardMaterial {
 /** Smoothly warms every cottage, home, bakery, and mill window with hearth light (0..1). */
 export function setWindowGlow(level: number): void {
   if (!windowPaneMat) return;
-  const k = THREE.MathUtils.clamp(level, 0, 1);
+  const k = THREE.MathUtils.clamp(Math.max(level, windowFloor), 0, 1);
   windowPaneMat.color.copy(WINDOW_DARK).lerp(WINDOW_LIT, k * 0.92);
   windowPaneMat.emissiveIntensity = k * 1.85;
+}
+
+/** Windows never drop below this glow (night puzzles keep them lit). */
+export function setWindowFloor(level: number): void {
+  windowFloor = level;
+  windowPaneMaterial();
+  setWindowGlow(0);
 }
 
 function geo(
@@ -1035,44 +1047,336 @@ function course(
   }
 }
 
-/** Jagged dark crack on both faces: "the pickaxe works here". */
-function crack(x: number, y: number, thick: number): THREE.Object3D[] {
-  const segs: [number, number, number][] = [
-    [0, 0.05, 0.5],
-    [0.012, 0.0, -0.4],
-    [-0.006, -0.05, 0.35],
-  ];
-  const out: THREE.Object3D[] = [];
-  for (const z of [thick / 2 + 0.006, -thick / 2 - 0.006])
-    for (const [dx, dy, rot] of segs)
-      // Deep enough to show through stones that stand proud or sit back.
-      out.push(part(rbox(0.016, 0.065, 0.04, 0.004), PALETTE.crack, x + dx, y + dy, z * 0.9, [0, 0, rot]));
-  return out;
-}
-
 function wall(carved: boolean, onWater: boolean, seed: number): THREE.Group {
   return buildWall(carved, onWater, seed);
 }
 
-/** Old masonry building (granary, gatehouse): dressed stone. */
-function block(carved: boolean): THREE.Group {
-  const top = LEVEL.blockTop;
-  const h = top - LEVEL.bed;
-  const stone = painted('masonry', 0xffffff, 1.6);
-  if (!carved) {
-    return group(
-      part(rbox(0.92, h, 0.92, 0.07), stone, 0, (top + LEVEL.bed) / 2, 0),
-      ...crack(0.1, top * 0.5, 0.92)
+/** Mill gate shape: a wooden lift gate whose door winds up on a drum. */
+const GATE_SHAPE = {
+  post: 0.13,
+  postZ: 0.36,
+  /** Underside of the cross beam: the raised door tucks just below it. */
+  beamBottom: 0.96,
+  beam: 0.12,
+  drumR: 0.07,
+  door: { h: 0.44, w: 0.6, thick: 0.07, rise: 0.5 },
+  /** Drive to a neighbouring mill: out along the drum over the mill, then
+   *  down into its roof ridge, so the link shows from the camera above. */
+  drive: { out: 0.94, low: 0.84, r: 0.03 },
+  cog: { r: 0.09, teeth: 8 },
+} as const;
+
+function gateCog(x: number, y: number, z: number, axis: 'x' | 'z'): THREE.Object3D[] {
+  const { r, teeth } = GATE_SHAPE.cog;
+  const rot: [number, number, number] = axis === 'z' ? [Math.PI / 2, 0, 0] : [0, 0, Math.PI / 2];
+  const out: THREE.Object3D[] = [part(cyl(r, r, 0.045, 12), PALETTE.wood, x, y, z, rot)];
+  for (let k = 0; k < teeth; k++) {
+    const a = (k / teeth) * Math.PI * 2;
+    const dy = Math.sin(a) * (r + 0.02);
+    const da = Math.cos(a) * (r + 0.02);
+    out.push(
+      part(rbox(0.045, 0.045, 0.045, 0.01), PALETTE.woodDark, axis === 'z' ? x + da : x, y + dy, axis === 'z' ? z : z + da)
     );
   }
-  // Opening along x: on meadow people walk through it (archway), on water the
-  // river and the boat pass under it. Nobody walks on top.
-  const side = rbox(0.92, h, 0.22, 0.06);
-  return group(
-    part(side, stone, 0, (top + LEVEL.bed) / 2, -0.35),
-    part(side, stone, 0, (top + LEVEL.bed) / 2, 0.35),
-    part(rbox(0.92, 0.18, 0.92, 0.06), PALETTE.stoneDark, 0, top - 0.09, 0)
+  return out;
+}
+
+/**
+ * Mill gate: two wooden posts, a cross beam, a plank door and a winding drum
+ * with a cog at each end. The cogs say "something drives this". Each
+ * neighbouring mill gets a wooden drive shaft from the drum into its wall, so a
+ * linked gate reads before Bring to life. On Bring to life the drum
+ * ('gateDrum') turns and the door ('gateDoor') rises (Diorama.openGates).
+ * The opening runs along x. `links` lists world directions (0 +z, 1 +x,
+ * 2 -z, 3 -x) that hold a mill.
+ */
+function millgate(links: number, turn: number): THREE.Group {
+  const G = GATE_SHAPE;
+  const postH = G.beamBottom + G.beam;
+  const drumY = postH + G.drumR;
+  const posts: THREE.Object3D[] = [];
+  for (const z of [-G.postZ, G.postZ]) {
+    posts.push(
+      part(rbox(0.22, 0.12, 0.22, 0.04), PALETTE.stoneDark, 0, 0.06, z),
+      part(rbox(G.post, postH, G.post, 0.03), PALETTE.woodDark, 0, postH / 2, z),
+      part(rbox(0.07, 0.04, 0.04, 0.01), PALETTE.wood, 0, drumY, z)
+    );
+  }
+  const beam = part(rbox(0.15, G.beam, 2 * G.postZ + G.post, 0.03), PALETTE.wood, 0, G.beamBottom + G.beam / 2, 0);
+
+  const d = G.door;
+  const planks = painted('planks', 0xe8c9a2, 0.9);
+  const brace = Math.atan2(d.h * 0.62, d.w * 0.8);
+  const door = group(
+    part(rbox(d.thick, d.h, d.w, 0.025), planks, 0, 0, 0),
+    part(rbox(d.thick + 0.03, 0.05, d.w + 0.01, 0.012), PALETTE.woodDark, 0, d.h * 0.31, 0),
+    part(rbox(d.thick + 0.03, 0.05, d.w + 0.01, 0.012), PALETTE.woodDark, 0, -d.h * 0.31, 0),
+    part(rbox(d.thick + 0.025, 0.045, d.w * 0.86, 0.012), PALETTE.woodDark, 0, 0, 0, [brace, 0, 0])
   );
+  door.name = 'gateDoor';
+  door.position.y = d.h / 2 + 0.01;
+  door.userData.rise = d.rise;
+
+  // Ropes from the beam down to the door: they shorten as the door rises.
+  const ropeLen = G.beamBottom - (d.h + 0.01);
+  const ropeGeo = cyl(0.014, 0.014, ropeLen, 6).clone().translate(0, -ropeLen / 2, 0);
+  const ropes = group(
+    part(ropeGeo, 0xb89a6e, 0, 0, -d.w * 0.28),
+    part(ropeGeo, 0xb89a6e, 0, 0, d.w * 0.28)
+  );
+  ropes.name = 'gateRope';
+  ropes.position.y = G.beamBottom;
+  ropes.userData.len = ropeLen;
+
+  // The drum and its end cogs turn together around z.
+  const span = 2 * G.postZ + 0.16;
+  const drum: THREE.Object3D[] = [
+    part(cyl(G.drumR, G.drumR, span, 12), PALETTE.wood, 0, 0, 0, [Math.PI / 2, 0, 0]),
+    part(cyl(G.drumR + 0.012, G.drumR + 0.012, 0.03, 12), PALETTE.woodDark, 0, 0, -d.w * 0.28, [Math.PI / 2, 0, 0]),
+    part(cyl(G.drumR + 0.012, G.drumR + 0.012, 0.03, 12), PALETTE.woodDark, 0, 0, d.w * 0.28, [Math.PI / 2, 0, 0]),
+    ...gateCog(0, 0, span / 2 + 0.02, 'z'),
+    ...gateCog(0, 0, -span / 2 - 0.02, 'z'),
+  ];
+
+  // Drive shafts to neighbouring mills, in the gate's own frame.
+  const drive: THREE.Object3D[] = [];
+  const axis = new THREE.Vector3(0, 1, 0);
+  const world = [
+    [0, 1],
+    [1, 0],
+    [0, -1],
+    [-1, 0],
+  ] as const;
+  const { out, low, r } = G.drive;
+  world.forEach(([wx, wz], dir) => {
+    if (!(links & (1 << dir))) return;
+    const v = new THREE.Vector3(wx, 0, wz).applyAxisAngle(axis, (-turn * Math.PI) / 2);
+    const alongZ = Math.abs(v.z) > 0.5;
+    const s = alongZ ? Math.sign(v.z) : Math.sign(v.x);
+    const at = (dist: number, y: number) =>
+      alongZ ? new THREE.Vector3(0, y, s * dist) : new THREE.Vector3(s * dist, y, 0);
+    const from = alongZ ? span / 2 + 0.05 : 0.09;
+    const top = at((from + out) / 2, drumY);
+    const len = out - from;
+    const rotH: [number, number, number] = alongZ ? [Math.PI / 2, 0, 0] : [0, 0, Math.PI / 2];
+    if (alongZ) drum.push(part(cyl(r, r, len, 8), PALETTE.woodDark, top.x, 0, top.z, rotH));
+    else drive.push(part(cyl(r, r, len, 8), PALETTE.woodDark, top.x, drumY, top.z, rotH));
+    const corner = at(out, drumY);
+    drive.push(
+      ...gateCog(corner.x, drumY, corner.z, alongZ ? 'z' : 'x'),
+      part(cyl(r, r, drumY - low, 8), PALETTE.woodDark, corner.x, (drumY + low) / 2, corner.z)
+    );
+  });
+  const drumGroup = group(...drum);
+  drumGroup.name = 'gateDrum';
+  drumGroup.position.y = drumY;
+
+  return group(...posts, beam, door, ropes, drumGroup, ...drive);
+}
+
+// ---------------------------------------------------------------- week 2
+
+let lampMat: THREE.MeshStandardMaterial | null = null;
+/** Lantern glass: one shared material, so night lights them all at once. */
+function lampMaterial(): THREE.MeshStandardMaterial {
+  if (!lampMat) {
+    lampMat = new THREE.MeshStandardMaterial({
+      color: 0xfff0c2,
+      roughness: 0.5,
+      emissive: new THREE.Color(0xffb347),
+      emissiveIntensity: 0.25,
+    });
+  }
+  return lampMat;
+}
+
+/** Lantern glow, 0 (day) to 1 (night). */
+export function setLampGlow(level: number): void {
+  const m = lampMaterial();
+  const k = THREE.MathUtils.clamp(level, 0, 1);
+  m.emissiveIntensity = 0.25 + k * 2.2;
+}
+
+/** Wooden post with an arm and a glass lantern. */
+function lantern(): THREE.Group {
+  const parts: THREE.Object3D[] = [
+    part(cyl(0.035, 0.045, 0.62, 8), PALETTE.woodDark, -0.18, 0.31, -0.18),
+    part(blob(0.05), PALETTE.wood, -0.18, 0.63, -0.18),
+    part(rbox(0.2, 0.03, 0.03, 0.01), PALETTE.woodDark, -0.1, 0.6, -0.18),
+    part(rbox(0.11, 0.025, 0.11, 0.01), PALETTE.woodDark, -0.02, 0.585, -0.18),
+    part(rbox(0.1, 0.12, 0.1, 0.02), lampMaterial(), -0.02, 0.51, -0.18),
+    part(rbox(0.11, 0.02, 0.11, 0.008), PALETTE.woodDark, -0.02, 0.44, -0.18),
+  ];
+  return group(...parts);
+}
+
+/**
+ * Fence: two posts, two rails and a wicket in the middle, along x. Sheep stop
+ * here; people open the wicket.
+ */
+function fence(seed: number): THREE.Group {
+  const rnd = random(seed * 31 + 7);
+  const wood = (k: number) => (k % 2 ? PALETTE.wood : 0xdcab7a);
+  const parts: THREE.Object3D[] = [];
+  for (const x of [-0.42, 0.42, -0.18, 0.18]) {
+    parts.push(part(cyl(0.035, 0.04, 0.36, 8), PALETTE.woodDark, x, 0.18, 0, [0, 0, jitter(rnd, 0.04)]));
+    parts.push(part(blob(0.04), wood(1), x, 0.36, 0));
+  }
+  for (const y of [0.13, 0.27])
+    for (const sx of [-1, 1])
+      parts.push(part(rbox(0.26, 0.04, 0.035, 0.012), wood(0), sx * 0.3, y + jitter(rnd, 0.01), 0));
+  // Wicket: pickets on a frame, with a latch.
+  for (let k = 0; k < 4; k++)
+    parts.push(part(rbox(0.055, 0.28, 0.03, 0.012), wood(k), -0.12 + k * 0.08, 0.18, 0.01));
+  parts.push(part(rbox(0.32, 0.035, 0.035, 0.01), PALETTE.woodDark, 0, 0.12, 0.03));
+  parts.push(part(rbox(0.32, 0.035, 0.035, 0.01), PALETTE.woodDark, 0, 0.26, 0.03));
+  parts.push(part(blob(0.022), PALETTE.gold, 0.12, 0.2, 0.05));
+  return group(...parts);
+}
+
+/** Landing shape. The bank side is -z, the water side +z. */
+const LANDING = {
+  /** A short plank step out over the water, where people get on. */
+  step: { w: 0.34, d: 0.3, z: 0.42, y: 0.03 },
+  pole: { x: -0.3, z: -0.2, h: 0.74 },
+  flag: { w: 0.26, h: 0.15 },
+  /** Cloth colours: blue where people board, red where they get off. */
+  cloth: { board: 0x4f7fc0, alight: 0xd8573f },
+  post: { x: 0.24, z: 0.36 },
+} as const;
+
+/**
+ * Landing: a patch of flat stones on the bank (the rock ground look, light on
+ * the eye), a short plank step over the water, a mooring post and a flag
+ * pole. The flag says what the landing does for the walks: a blue pennant
+ * where someone boards Mario's boat (`role` 1), a red swallowtail where they
+ * get off (`role` 2), furled at the foot of the pole when nobody uses it. The
+ * cloth is the 'landingFlag' branch, so the diorama can hoist it.
+ * Its own look stays apart from the jetty: no pier, no boat.
+ */
+function landing(seed: number, role: number): THREE.Group {
+  const L = LANDING;
+  const parts: THREE.Object3D[] = [rockGround(seed)];
+  const planks = painted('planks', 0xffffff, 1.1);
+  for (let k = 0; k < 3; k++)
+    parts.push(
+      part(
+        rbox(L.step.w / 3 - 0.01, 0.05, L.step.d, 0.015),
+        planks,
+        (k - 1) * (L.step.w / 3),
+        L.step.y,
+        L.step.z
+      )
+    );
+  parts.push(
+    part(rbox(L.step.w + 0.04, 0.035, 0.04, 0.01), PALETTE.woodDark, 0, L.step.y - 0.03, L.step.z - L.step.d / 2 + 0.03),
+    part(cyl(0.03, 0.03, 0.3, 8), PALETTE.woodDark, -L.step.w / 2, -0.06, L.step.z + 0.1),
+    part(cyl(0.03, 0.03, 0.3, 8), PALETTE.woodDark, L.step.w / 2, -0.06, L.step.z + 0.1),
+    // Mooring post with a coil of rope.
+    part(cyl(0.035, 0.042, 0.26, 8), PALETTE.woodDark, L.post.x, 0.13, L.post.z),
+    part(blob(0.04), PALETTE.wood, L.post.x, 0.26, L.post.z),
+    part(torus(0.045, 0.012), 0xe8d3a8, L.post.x, 0.15, L.post.z, [Math.PI / 2, 0, 0]),
+    // Flag pole.
+    part(cyl(0.018, 0.024, L.pole.h, 8), PALETTE.woodDark, L.pole.x, L.pole.h / 2, L.pole.z),
+    part(blob(0.03), PALETTE.gold, L.pole.x, L.pole.h + 0.01, L.pole.z)
+  );
+  if (role > 0) {
+    const alight = role === 2;
+    const flag = new THREE.Shape();
+    flag.moveTo(0, 0);
+    if (alight) {
+      flag.lineTo(L.flag.w, -L.flag.h * 0.2);
+      flag.lineTo(L.flag.w * 0.74, -L.flag.h / 2);
+      flag.lineTo(L.flag.w, -L.flag.h * 0.8);
+    } else flag.lineTo(L.flag.w, -L.flag.h / 2);
+    flag.lineTo(0, -L.flag.h);
+    flag.closePath();
+    const cloth = part(new THREE.ShapeGeometry(flag), flagCloth(alight ? L.cloth.alight : L.cloth.board), 0, 0, 0);
+    const hoist = new THREE.Group();
+    hoist.name = 'landingFlag';
+    hoist.position.set(L.pole.x + 0.015, L.pole.h - 0.02, L.pole.z);
+    hoist.rotation.y = -0.35;
+    // Where a hoist starts: the foot of the pole, where a furled flag sits.
+    hoist.userData.low = 0.28;
+    hoist.add(cloth);
+    parts.push(hoist);
+  } else {
+    // Furled: a rolled cloth low on the pole.
+    parts.push(part(cyl(0.03, 0.022, 0.16, 8), 0xc9b8a3, L.pole.x + 0.025, 0.2, L.pole.z));
+  }
+  return group(...parts);
+}
+
+const flagMats = new Map<number, THREE.MeshStandardMaterial>();
+/** The cloth of a landing's flag, both sides. */
+function flagCloth(color: number): THREE.MeshStandardMaterial {
+  let m = flagMats.get(color);
+  if (!m) {
+    m = new THREE.MeshStandardMaterial({ color, roughness: 0.85, side: THREE.DoubleSide });
+    flagMats.set(color, m);
+  }
+  return m;
+}
+
+/** Sheepfold: a little stone hut with a thatch roof and a low pen rail. */
+function fold(seed: number): THREE.Group {
+  const rnd = random(seed * 13 + 3);
+  const stone = painted('masonry', 0xf3ead9, 1.3);
+  const parts: THREE.Object3D[] = [
+    part(rbox(0.5, 0.36, 0.44, 0.09), stone, -0.12, 0.18, -0.16),
+    part(rbox(0.6, 0.12, 0.54, 0.08), thatchMaterial(), -0.12, 0.42, -0.16, [0, 0, 0.02]),
+    part(blob(0.17), thatchMaterial(), -0.12, 0.5, -0.16),
+    part(rbox(0.16, 0.24, 0.04, 0.03), PALETTE.woodDark, -0.12, 0.12, 0.07),
+  ];
+  // Pen rail around the front.
+  for (const [x, z] of [[-0.42, 0.42], [0, 0.42], [0.42, 0.42], [0.42, 0], [0.42, -0.42]] as const)
+    parts.push(part(cyl(0.03, 0.035, 0.26, 7), PALETTE.woodDark, x, 0.13, z, [0, 0, jitter(rnd, 0.05)]));
+  parts.push(part(rbox(0.84, 0.035, 0.035, 0.01), PALETTE.wood, 0, 0.2, 0.42));
+  parts.push(part(rbox(0.035, 0.035, 0.84, 0.01), PALETTE.wood, 0.42, 0.2, 0));
+  parts.push(part(blob(0.07), 0xe8d9a0, 0.2, 0.04, 0.2)); // hay
+  return group(...parts);
+}
+
+/** Barb's vegetable garden: three rows of cabbages in a timber frame. */
+function garden(seed: number): THREE.Group {
+  const rnd = random(seed * 17 + 5);
+  const parts: THREE.Object3D[] = [];
+  for (const sx of [-1, 1]) {
+    parts.push(part(rbox(0.9, 0.06, 0.05, 0.015), PALETTE.wood, 0, 0.03, sx * 0.43));
+    parts.push(part(rbox(0.05, 0.06, 0.9, 0.015), PALETTE.wood, sx * 0.43, 0.03, 0));
+  }
+  for (const z of [-0.24, 0, 0.24])
+    for (const x of [-0.24, 0, 0.24]) {
+      const r = 0.075 + jitter(rnd, 0.012);
+      const c = part(blob(r), rnd() < 0.5 ? 0x8cbf4f : 0x6fa63c, x + jitter(rnd, 0.03), r * 0.7, z + jitter(rnd, 0.03));
+      c.scale.y = 0.8;
+      parts.push(c);
+    }
+  return group(...parts);
+}
+
+/** A sheep: a fluffy cream body, dark face and legs. +x is the front. */
+export function buildSheep(seed = 0): THREE.Group {
+  const rnd = random(seed * 7 + 11);
+  const wool = 0xf6efe2;
+  const dark = 0x4a3b33;
+  const parts: THREE.Object3D[] = [];
+  for (const [x, y, z, r] of [
+    [0, 0.19, 0, 0.12],
+    [-0.08, 0.2, 0.05, 0.09],
+    [-0.08, 0.2, -0.05, 0.09],
+    [0.07, 0.21, 0.04, 0.085],
+    [0.07, 0.21, -0.04, 0.085],
+    [-0.02, 0.27, 0, 0.09],
+  ] as const)
+    parts.push(part(blob(r + jitter(rnd, 0.008)), wool, x, y, z));
+  parts.push(part(blob(0.06), dark, 0.15, 0.23, 0));
+  for (const sz of [-1, 1]) {
+    parts.push(part(blob(0.025), dark, 0.13, 0.27, sz * 0.06));
+    for (const x of [-0.07, 0.07])
+      parts.push(part(cyl(0.018, 0.018, 0.12, 6), dark, x, 0.06, sz * 0.05));
+  }
+  return bake(group(...parts));
 }
 
 // ---------------------------------------------------------------- greenery
@@ -1269,11 +1573,15 @@ export function baseKind(spec: PropSpec): BaseKind | null {
       return 'cobbles';
     case 'mill':
     case 'millA':
-    case 'block':
+    case 'millgate':
       return 'footing';
     case 'wall':
+    case 'fence':
+    case 'fold':
+    case 'garden':
       return 'earth';
     case 'boulder':
+    case 'lantern':
       return 'gravel';
     case 'bush':
     case 'reeds':
@@ -1438,6 +1746,8 @@ export const CONTACT_SHADOW: Partial<Record<PropSpec['kind'], [number, number]>>
   bush: [0.36, 0.36],
   boulder: [0.42, 0.4],
   wall: [0.5, 0.2],
+  millgate: [0.48, 0.48],
+  fold: [0.36, 0.32],
 };
 
 /** White water where the mill wheel dips into the river. Sizes in cells. */
@@ -1518,7 +1828,8 @@ export function buildProp(spec: PropSpec): THREE.Object3D {
   if (base === 'cobbles') holder.add(cobbleBand(spec.seed));
   if (base === 'gravel') holder.add(gravelPebbles(spec.seed));
   const obj = bake(group(buildObject(spec)));
-  if (base && spec.kind !== 'jetty') obj.position.y = BASE.top;
+  if (base && spec.kind !== 'jetty' && spec.kind !== 'landing')
+    obj.position.y = BASE.top;
   const c = CONTACT_SHADOW[spec.kind];
   if (c && !spec.onWater) {
     holder.userData.contact = {
@@ -1576,8 +1887,18 @@ function buildObject(spec: PropSpec): THREE.Object3D {
       return bridge();
     case 'wall':
       return wall(spec.carved, spec.onWater, spec.seed);
-    case 'block':
-      return block(spec.carved);
+    case 'millgate':
+      return millgate(spec.links ?? 0, spec.turn);
+    case 'landing':
+      return landing(spec.seed, spec.links ?? 0);
+    case 'fence':
+      return fence(spec.seed);
+    case 'lantern':
+      return lantern();
+    case 'fold':
+      return fold(spec.seed);
+    case 'garden':
+      return garden(spec.seed);
     case 'spring':
       return new THREE.Group(); // the terrain draws the spring as water
     case 'jetty':

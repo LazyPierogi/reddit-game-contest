@@ -6,14 +6,40 @@
 export const ROWS = 'ABCDEF';
 
 export type PlaceKind =
-  'water' | 'bridge' | 'wall' | 'block' | 'house' | 'tree' | 'mill';
+  | 'water'
+  | 'bridge'
+  | 'wall'
+  | 'house'
+  | 'tree'
+  | 'mill'
+  | 'landing'
+  | 'fence'
+  | 'lantern';
 export type Tool = PlaceKind | 'pickaxe';
+/**
+ * Fixed puzzle tiles. 'fold' is where the sheep start; 'garden' is the place
+ * the sheep must not reach.
+ */
 export type AnchorKind =
-  'spring' | 'jetty' | 'home' | 'bakery' | 'oak' | 'millA';
+  | 'spring'
+  | 'jetty'
+  | 'home'
+  | 'bakery'
+  | 'oak'
+  | 'millA'
+  | 'fold'
+  | 'garden';
 /** Landscape pieces that stand on a start board (puzzle data only). */
 export type LandscapeKind = 'bush' | 'boulder';
+/**
+ * Stone gate that stands open while a mill beside it turns (puzzle data only).
+ * The pickaxe does nothing to it.
+ */
+export type GateKind = 'millgate';
 export type StructKind =
-  Exclude<PlaceKind, 'water'> | AnchorKind | LandscapeKind;
+  Exclude<PlaceKind, 'water'> | AnchorKind | LandscapeKind | GateKind;
+/** Who moves on the board: people ride landings, sheep never pass a fence. */
+export type Walker = 'person' | 'sheep';
 
 /**
  * Ground that changes what a meadow cell allows (puzzle data only):
@@ -45,7 +71,10 @@ export type Board = { size: number; cells: Cell[] };
 export type Goal =
   | { type: 'boat'; text: string }
   | { type: 'mill'; text: string }
-  | { type: 'walk'; from: string; to: string; text: string }
+  /** `lit`: a night walk; every cell on the way must be lit. */
+  | { type: 'walk'; from: string; to: string; lit?: boolean; text: string }
+  /** The sheep from the fold `from` must not reach `to`. */
+  | { type: 'sheep'; from: string; to: string; text: string }
   | { type: 'houses'; home: string; n: number; text: string }
   | { type: 'forest'; n: number; text: string }
   | { type: 'riverside'; n: number; text: string };
@@ -58,7 +87,7 @@ export type Puzzle = {
   size: number;
   anchors: readonly { kind: AnchorKind; cell: string; who?: string }[];
   start: readonly {
-    kind: 'wall' | 'block' | 'tree' | LandscapeKind;
+    kind: 'wall' | 'tree' | 'landing' | GateKind | LandscapeKind;
     cell: string;
   }[];
   /** Rock and reeds. A cell holds one ground kind. */
@@ -91,7 +120,7 @@ export type GameState = { board: Board; used: Partial<Record<Tool, number>> };
 export type Result = { main: boolean; stars: [boolean, boolean, boolean] };
 export type Route = { ok: boolean; path: number[] };
 
-const CARVABLE: ReadonlySet<StructKind> = new Set(['wall', 'block']);
+const CARVABLE: ReadonlySet<StructKind> = new Set(['wall']);
 const ANCHORS: ReadonlySet<StructKind> = new Set([
   'spring',
   'jetty',
@@ -99,6 +128,15 @@ const ANCHORS: ReadonlySet<StructKind> = new Set([
   'bakery',
   'oak',
   'millA',
+  'fold',
+  'garden',
+]);
+/** Low pieces people walk over: the bush, and the player's landing, fence and lantern. */
+const OPEN_GROUND: ReadonlySet<StructKind> = new Set([
+  'bush',
+  'landing',
+  'fence',
+  'lantern',
 ]);
 
 // ---------------------------------------------------------------- geometry
@@ -261,12 +299,14 @@ export function check(
         ? 'jetty-bank'
         : 'needs-banks';
     case 'wall':
-    case 'block':
       if (cell.struct !== null) return isAnchor ? 'anchor' : 'occupied';
       return cell.ground === 'reeds' ? 'no-building' : null;
     case 'house':
     case 'tree':
     case 'mill':
+    case 'landing':
+    case 'fence':
+    case 'lantern':
       if (cell.struct !== null) return isAnchor ? 'anchor' : 'occupied';
       if (cell.base !== 'meadow') return 'needs-meadow';
       return cell.ground === 'reeds' ? 'no-building' : null;
@@ -365,17 +405,19 @@ export function flows(cell: Cell): boolean {
 }
 
 /**
- * Whether people can stand on a cell. Masonry is never walked over: carved on
- * meadow it is a passage (gate, archway); carved on water it is an arch for
- * the river only. Only bridges cross water. Fruit bushes are low: people walk
- * through them (they still take the cell from water and buildings).
+ * Whether people can stand on a cell, as far as the cell alone tells. Masonry
+ * is never walked over: carved on meadow it is a passage (gate, archway);
+ * carved on water it is an arch for the river only. Only bridges cross water.
+ * Fruit bushes are low: people walk through them (they still take the cell
+ * from water and buildings). Landings, lanterns and fences (people open the
+ * wicket) are walked over too. A mill gate is closed here: whether it stands
+ * open depends on its mill (`openGates`).
  */
 export function walkable(cell: Cell): boolean {
   const s = cell.struct;
   if (s === 'bridge') return true;
-  if (s === 'wall' || s === 'block')
-    return cell.carved && cell.base === 'meadow';
-  return (s === null || s === 'bush') && cell.base === 'meadow';
+  if (s === 'wall') return cell.carved && cell.base === 'meadow';
+  return (s === null || OPEN_GROUND.has(s)) && cell.base === 'meadow';
 }
 
 /** People step on and off a bridge only at its two ends. */
@@ -390,14 +432,88 @@ function bridgeAllows(
   return cell.span === 'col' ? sameColumn : !sameColumn;
 }
 
-/** Whether a walker can step from cell `a` to the neighbouring cell `b`. */
+/** Mill gates that stand open: a mill beside them turns. */
+export function openGates(board: Board): Set<number> {
+  const flowing = flowDistances(board);
+  const open = new Set<number>();
+  for (const g of findStruct(board, new Set(['millgate']))) {
+    const turning = neighbors(board.size, g).some((m) => {
+      const s = cellAt(board, m).struct;
+      return (s === 'mill' || s === 'millA') && touchesFlow(board, flowing, m);
+    });
+    if (turning) open.add(g);
+  }
+  return open;
+}
+
+/**
+ * Cells lit at night: a lantern lights its own cell and its four neighbours;
+ * the windows of every house (homes included) light the cells beside it.
+ */
+export function litCells(board: Board): Set<number> {
+  const lit = new Set<number>();
+  board.cells.forEach((cell, i) => {
+    if (cell.struct === 'lantern') lit.add(i);
+    if (cell.struct === 'lantern' || (cell.struct && HOUSES.has(cell.struct)))
+      for (const n of neighbors(board.size, i)) lit.add(n);
+  });
+  return lit;
+}
+
+/**
+ * A landing Mario's boat calls at, and where on its way: `at` indexes
+ * boatRoute's path, `water` is that path cell (the boat waits there).
+ */
+export type BoatStop = { cell: number; at: number; water: number };
+
+/**
+ * Landings Mario's boat calls at, in the order it passes them: each beside a
+ * cell of the boat's route (the spring included). The boat sails one way, from
+ * the spring toward the jetty, so a rider goes from a stop to one with the
+ * same or a later `at` (the same `at` is a crossing to the other bank).
+ */
+export function boatStops(board: Board): BoatStop[] {
+  const path = boatRoute(board).path;
+  const stops: BoatStop[] = [];
+  for (const cell of findStruct(board, new Set(['landing']))) {
+    const at = path.findIndex((w) => neighbors(board.size, cell).includes(w));
+    if (at >= 0) stops.push({ cell, at, water: path[at]! });
+  }
+  return stops.sort((a, b) => a.at - b.at || a.cell - b.cell);
+}
+
+/** The stops a rider may get off at after boarding at `cell` (none if `cell` is no stop). */
+function rideTargets(stops: readonly BoatStop[], cell: number): number[] {
+  const from = stops.find((s) => s.cell === cell);
+  return from ? stops.filter((s) => s.cell !== cell && s.at >= from.at).map((s) => s.cell) : [];
+}
+
+/**
+ * The step rule for one walker on one board. People pass open mill gates and
+ * fences (they open the wicket); sheep pass open mill gates but never a fence.
+ * `lit` limits the walk to lit cells (a night walk).
+ */
+export function stepper(
+  board: Board,
+  who: Walker = 'person',
+  lit?: ReadonlySet<number>
+): (a: number, b: number) => boolean {
+  const open = openGates(board);
+  return (a, b) => {
+    const cb = cellAt(board, b);
+    if (who === 'sheep' && cb.struct === 'fence') return false;
+    if (lit && !lit.has(b)) return false;
+    return (
+      (walkable(cb) || open.has(b)) &&
+      bridgeAllows(cellAt(board, a), a, b, board.size) &&
+      bridgeAllows(cb, b, a, board.size)
+    );
+  };
+}
+
+/** Whether a person can step from cell `a` to the neighbouring cell `b`. */
 export function canStep(board: Board, a: number, b: number): boolean {
-  const cb = cellAt(board, b);
-  return (
-    walkable(cb) &&
-    bridgeAllows(cellAt(board, a), a, b, board.size) &&
-    bridgeAllows(cb, b, a, board.size)
-  );
+  return stepper(board)(a, b);
 }
 
 /** Flowing cells mapped to their BFS distance from the spring (1 = touches the spring). */
@@ -429,12 +545,13 @@ function bfsRoute(
   start: number,
   passable: (from: number, to: number) => boolean,
   arrived: (i: number) => boolean,
-  fallbackScore: (i: number, depth: number) => number
+  fallbackScore: (i: number, depth: number) => number,
+  next: (i: number) => number[] = (i) => neighbors(board.size, i)
 ): Route {
   const parent = new Map<number, number>();
   const depth = new Map<number, number>();
   const queue: number[] = [];
-  for (const n of neighbors(board.size, start)) {
+  for (const n of next(start)) {
     if (passable(start, n)) {
       parent.set(n, start);
       depth.set(n, 1);
@@ -453,7 +570,7 @@ function bfsRoute(
   for (let head = 0; head < queue.length; head++) {
     const cur = queue[head]!;
     if (arrived(cur)) return { ok: true, path: trace(cur) };
-    for (const n of neighbors(board.size, cur)) {
+    for (const n of next(cur)) {
       if (!parent.has(n) && n !== start && passable(cur, n)) {
         parent.set(n, cur);
         depth.set(n, depth.get(cur)! + 1);
@@ -475,14 +592,110 @@ function bfsRoute(
 }
 
 /**
- * Route of a walker from one anchor to another. On success the path ends at the
- * destination; on failure it ends at the reachable cell nearest to it.
+ * Route of a person from one anchor to another. On success the path ends at
+ * the destination; on failure it ends at the reachable cell nearest to it.
+ * Two landings by the river follow each other in the path: that step is a
+ * boat ride (`ridePath` gives the water between them). A `lit` walk keeps to
+ * lit cells.
  */
-export function walkRoute(board: Board, from: number, to: number): Route {
+export function walkRoute(
+  board: Board,
+  from: number,
+  to: number,
+  lit = false
+): Route {
+  const light = lit ? litCells(board) : undefined;
+  const step = stepper(board, 'person', light);
+  const reach = (i: number) =>
+    neighbors(board.size, i).includes(to) &&
+    bridgeAllows(cellAt(board, i), i, to, board.size);
+  const score = (i: number, d: number) => manhattan(board.size, i, to) * 1000 + d;
+  const direct = bfsRoute(board, from, step, reach, score);
+  if (direct.ok) return { ok: true, path: [...direct.path, to] };
+  // On foot it fails: ride Mario's boat once, from a landing reached on foot
+  // to one it calls at later, then walk on. A ride shows in the path as a
+  // step between two landings that do not touch.
+  const stops = boatStops(board);
+  let best: number[] | null = null;
+  for (const a of stops) {
+    const head = bfsRoute(board, from, step, (i) => i === a.cell, () => 0);
+    if (!head.ok) continue;
+    for (const b of rideTargets(stops, a.cell)) {
+      if (light && !light.has(b)) continue; // a night rider lands on lit ground
+      // bfsRoute never tests its start: a landing beside the goal is done.
+      const tail = reach(b) ? { ok: true, path: [b] } : bfsRoute(board, b, step, reach, score);
+      if (!tail.ok) continue;
+      const path = [...head.path, ...tail.path, to];
+      if (!best || path.length < best.length) best = path;
+    }
+  }
+  if (best) return { ok: true, path: best };
+  // No ride gets there. Still show the boat's part, so the player sees which
+  // landing is wrong: ride to the next stop and stand there, stuck, or wait
+  // on the landing when the boat goes nowhere from it.
+  let tried: number[] | null = null;
+  let waited: number[] | null = null;
+  for (const a of stops) {
+    const head = bfsRoute(board, from, step, (i) => i === a.cell, () => 0);
+    if (!head.ok) continue;
+    const b = rideTargets(stops, a.cell).find((c) => !light || light.has(c));
+    if (b === undefined) {
+      if (!waited || head.path.length < waited.length) waited = head.path;
+      continue;
+    }
+    const path = [...head.path, b];
+    if (!tried || head.path.length < tried.length) tried = path;
+  }
+  return { ok: false, path: tried ?? waited ?? direct.path };
+}
+
+/** Where a walk boards Mario's boat and gets off: its route's step between two landings that do not touch. */
+export function rideOf(
+  board: Board,
+  path: readonly number[]
+): { from: number; to: number } | null {
+  for (let k = 1; k < path.length; k++)
+    if (!neighbors(board.size, path[k - 1]!).includes(path[k]!))
+      return { from: path[k - 1]!, to: path[k]! };
+  return null;
+}
+
+/** What a landing's flag says: people board the boat here, or get off here. */
+export type LandingRole = 'board' | 'alight';
+
+/**
+ * The landings the walks use, as walkRoute plays them: where each walker
+ * boards and gets off, or the landing they wait on when the boat takes them
+ * nowhere. A landing no walk uses has no role (its flag stays furled).
+ */
+export function landingRoles(
+  board: Board,
+  walks: readonly { from: string; to: string; lit?: boolean }[]
+): Map<number, LandingRole> {
+  const roles = new Map<number, LandingRole>();
+  const stops = new Set(boatStops(board).map((s) => s.cell));
+  for (const w of walks) {
+    const route = walkRoute(board, parseCell(w.from, board.size), parseCell(w.to, board.size), w.lit === true);
+    const ride = rideOf(board, route.path);
+    if (ride) {
+      roles.set(ride.from, 'board');
+      if (roles.get(ride.to) !== 'board') roles.set(ride.to, 'alight');
+    } else if (!route.ok && stops.has(route.path.at(-1)!)) roles.set(route.path.at(-1)!, 'board');
+  }
+  return roles;
+}
+
+/**
+ * Route of the sheep from their fold toward `to`. They walk like people but
+ * never pass a fence and never board a boat. The sheep goal holds when this
+ * route fails.
+ */
+export function sheepRoute(board: Board, from: number, to: number): Route {
+  const step = stepper(board, 'sheep');
   const route = bfsRoute(
     board,
     from,
-    (a, b) => canStep(board, a, b),
+    step,
     (i) =>
       neighbors(board.size, i).includes(to) &&
       bridgeAllows(cellAt(board, i), i, to, board.size),
@@ -492,20 +705,27 @@ export function walkRoute(board: Board, from: number, to: number): Route {
 }
 
 /**
- * For a walk that fails: the uncarved masonry cells on the cheapest route that
- * would work if they were carved. Empty when no carving helps (a river with no
- * bridge, a house in the way). The client lights these cells up.
+ * For a walk that fails: the shut cells on the cheapest route that would work
+ * if they opened: uncarved stone walls (the pickaxe) and closed mill gates (a
+ * turning mill beside them). A shut gate costs a little less than a wall, so
+ * the gate a puzzle offers wins over breaking through. Empty when nothing shut
+ * is in the way (a river with no bridge, a house in the way). The client
+ * lights these cells up and names them.
  */
 export function walkBlockers(board: Board, from: number, to: number): number[] {
   const WALL_COST = 50;
-  const isMasonry = (i: number): boolean => {
+  const GATE_COST = 40;
+  const step = stepper(board);
+  const stops = boatStops(board);
+  const gatesUp = openGates(board);
+  const shutCost = (i: number): number => {
     const c = cellAt(board, i);
-    return (
-      (c.struct === 'wall' || c.struct === 'block') &&
-      !c.carved &&
-      c.base === 'meadow'
-    );
+    if (c.base !== 'meadow') return 0;
+    if (c.struct === 'wall' && !c.carved) return WALL_COST;
+    if (c.struct === 'millgate' && !gatesUp.has(i)) return GATE_COST;
+    return 0;
   };
+  const isMasonry = (i: number): boolean => shutCost(i) > 0;
   const cost = new Map<number, number>([[from, 0]]);
   const parent = new Map<number, number>();
   const open = new Set<number>([from]);
@@ -523,9 +743,11 @@ export function walkBlockers(board: Board, from: number, to: number): number[] {
         if (isMasonry(i)) walls.push(i);
       return walls.reverse();
     }
-    for (const n of neighbors(board.size, cur)) {
+    const near = neighbors(board.size, cur);
+    const rides = rideTargets(stops, cur);
+    for (const n of [...near, ...rides]) {
       const masonry = isMasonry(n);
-      if (!masonry && !canStep(board, cur, n)) continue;
+      if (!masonry && near.includes(n) && !step(cur, n)) continue;
       if (
         masonry &&
         !(
@@ -534,7 +756,7 @@ export function walkBlockers(board: Board, from: number, to: number): number[] {
         )
       )
         continue;
-      const next = cost.get(cur)! + (masonry ? WALL_COST : 1);
+      const next = cost.get(cur)! + (masonry ? shutCost(n) : 1);
       if (next < (cost.get(n) ?? Infinity)) {
         cost.set(n, next);
         parent.set(n, cur);
@@ -617,6 +839,13 @@ export function checkGoal(board: Board, goal: Goal): boolean {
       return walkRoute(
         board,
         parseCell(goal.from, board.size),
+        parseCell(goal.to, board.size),
+        goal.lit === true
+      ).ok;
+    case 'sheep':
+      return !sheepRoute(
+        board,
+        parseCell(goal.from, board.size),
         parseCell(goal.to, board.size)
       ).ok;
     case 'houses':
@@ -638,6 +867,11 @@ export function checkGoal(board: Board, goal: Goal): boolean {
       );
     }
   }
+}
+
+/** A night puzzle: one of its goals is a lit walk. The scene shows dusk. */
+export function isNight(p: Puzzle): boolean {
+  return [p.main, ...p.stars].some((g) => g.type === 'walk' && g.lit === true);
 }
 
 export function evaluate(p: Puzzle, board: Board): Result {

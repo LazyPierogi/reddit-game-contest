@@ -7,10 +7,12 @@ export const TOOL_LABEL: Record<Tool, string> = {
   water: 'Water',
   bridge: 'Bridge',
   wall: 'Wall',
-  block: 'Masonry',
   house: 'House',
   tree: 'Tree',
   mill: 'Mill',
+  landing: 'Landing',
+  fence: 'Fence',
+  lantern: 'Lantern',
   pickaxe: 'Pickaxe',
 };
 
@@ -33,28 +35,50 @@ export const TOOL_LESSON: Record<Tool, { rule: string; limit: string }> = {
     limit: 'Not on water, and not in the reeds.',
   },
   mill: {
-    rule: 'A mill turns when it touches flowing water.',
+    rule: 'A mill turns when it touches flowing water. Right beside a mill gate, it lifts the gate.',
     limit: 'Build on dry ground outside the reeds.',
   },
   pickaxe: {
     rule: 'Carve a gate for walkers or an arch over water.',
-    limit: 'Only walls and masonry.',
+    limit: 'Only walls. A mill gate opens by its mill.',
+  },
+  landing: {
+    rule: "Mario's boat stops at landings on its way. People ride it downstream or across.",
+    limit: 'Build on dry ground beside the river.',
+  },
+  fence: {
+    rule: 'Sheep stop at a fence. People open the wicket and pass.',
+    limit: 'Not on water, and not in the reeds.',
+  },
+  lantern: {
+    rule: 'A lantern lights its spot and the four around it. Windows light the street too.',
+    limit: 'Not on water, and not in the reeds.',
   },
   wall: {
     rule: 'A wall stops walkers.',
     limit: 'Carve it with the pickaxe to open a way.',
   },
-  block: {
-    rule: 'Masonry stops walkers.',
-    limit: 'Carve it with the pickaxe to open a way.',
-  },
 };
+
+/** What a fixed piece does, said when the player taps it. Only pieces with a rule. */
+export const PIECE_RULE: Partial<Record<string, string>> = {
+  millgate: 'The mill gate opens when a mill right beside it turns.',
+  fold: 'The sheep live here. On Bring to life they head out.',
+  garden: 'Keep the sheep out of the garden.',
+};
+
+/** How long a notice stays: long enough to read it calmly. */
+export function readMs(text: string): number {
+  const words = text.split(/\s+/).length;
+  return Math.max(2600, 1200 + words * 300);
+}
 
 /** The rule behind each goal; shown with the goal and when a goal chip is tapped. */
 export const GOAL_RULE: Record<Goal['type'], string> = {
   boat: 'The river must run from the spring to the jetty.',
   mill: 'A mill turns when it touches flowing water.',
-  walk: 'People walk on meadow, across bridges, and through carved gates. Water, stone and buildings stop them.',
+  walk: "People walk on meadow, across bridges, through carved gates and open mill gates, and ride Mario's boat between landings, downstream only. Water, stone and buildings stop them. At night they keep to lit ground.",
+  sheep: 'Sheep walk like people, but a fence stops them and they never take a boat.',
   houses: "Houses count when their sides touch. Mario's and Barb's homes count too.",
   forest: 'Trees count when their sides touch.',
   riverside:
@@ -66,6 +90,7 @@ export const GOAL_RULE_SHORT: Record<Goal['type'], string> = {
   boat: 'Water must run from the spring to the jetty.',
   mill: 'A mill turns beside flowing water.',
   walk: 'Walls and water stop people. Gates and bridges let them through.',
+  sheep: 'Fences, water and buildings stop sheep.',
   houses: 'Houses count when their sides touch.',
   forest: 'Trees count when their sides touch.',
   riverside: 'A house on the riverbank touches flowing water.',
@@ -100,7 +125,7 @@ export function refusalHelp(refusal: Refusal, tool: Tool): string {
         ? 'The reeds stay wild: no bridge here.'
         : 'The reeds stay wild. Build on plain meadow.';
     case 'not-masonry':
-      return 'The pickaxe only carves stone. Walls and masonry glow.';
+      return 'The pickaxe only carves stone walls. The ones you can carve glow.';
     case 'already-carved':
       return 'Already carved. Try another stone, or press Undo.';
   }
@@ -112,9 +137,11 @@ export function noTargetsHelp(tool: Tool): string {
     case 'bridge':
       return 'Nothing to bridge yet. Lay a river first, with meadow on both sides.';
     case 'pickaxe':
-      return 'Nothing to carve right now. The pickaxe works on walls and masonry.';
+      return 'Nothing to carve right now. The pickaxe works on walls.';
     case 'mill':
       return 'Start the river first so the mill can turn beside it.';
+    case 'landing':
+      return 'Start the river first. A landing stands beside it.';
     default:
       return `Nowhere to put ${TOOL_LABEL[tool].toLowerCase()} right now. Press Undo to free a spot.`;
   }
@@ -135,6 +162,12 @@ export function doText(tool: Tool): string {
       return 'Plant on glowing dry land. Group trees side by side.';
     case 'mill':
       return 'Tap glowing land beside flowing water.';
+    case 'landing':
+      return 'Tap glowing land beside the river.';
+    case 'fence':
+      return 'Tap glowing land where the sheep must stop.';
+    case 'lantern':
+      return 'Tap glowing land on the way home.';
     default:
       return `Drag ${TOOL_LABEL[tool]} onto a glowing cell, or tap one.`;
   }
@@ -148,6 +181,9 @@ export const PICK_WHY: Partial<Record<Tool, string>> = {
   tree: 'Trees count when they touch.',
   mill: 'A mill turns beside flowing water.',
   bridge: 'A bridge carries people over the river.',
+  landing: "Mario's boat stops at landings on its way.",
+  fence: 'A fence stops the sheep.',
+  lantern: 'Nobody walks in the dark.',
 };
 
 /** The tour in four beats; the dots on the card count them. */

@@ -19,6 +19,7 @@ export const MAIN_MARK: Record<Goal['type'], string> = {
   houses: '🏠',
   riverside: '🏠',
   forest: '🌳',
+  sheep: '🐑',
 };
 
 const walls = (...cells: string[]) =>

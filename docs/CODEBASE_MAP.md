@@ -21,7 +21,8 @@ Open Reddit's Devvit docs (https://developers.reddit.com/docs) when touching Int
 | --- | --- | --- |
 | Rules engine (placement, pickaxe, water, routes, goals, scoring) | `src/shared/engine.ts` | `npm run test:unit` (fixtures from the paper kit's solutions and traps) |
 | Puzzle data (8 daily puzzles, "Trick of the Day") | `src/shared/puzzles.ts` | `npm run test:unit` (`puzzles.test.ts`: solver finds 3 stars, the daily set is exact, 2 to 3 plans and 10 to 50 layouts, the trap scores 2 stars) |
-| Puzzle checker (exhaustive search for main + 3 stars; tests and design only, never bundled) | `src/shared/solver.ts` | `npm run test:unit` (`solver.test.ts`: agrees with a brute-force count on landscape) |
+| Puzzle checker (exhaustive search for main + 3 stars; tests and design only, never bundled) | `src/shared/solver.ts` | `npm run test:unit` (`solver.test.ts`: agrees with a brute-force count on landscape; `verbs.test.ts`: finds the extras each week 2 verb needs) |
+| Week 2 verbs (landing, fence and sheep, lantern and night, mill gate): rules in the engine, props in `props.ts`, night light and gates in `diorama.ts`, rides and sheep in `life.ts` | `src/shared/engine.ts`, `src/client/scene/` | `verbs.test.ts`; browser check on the demos `src/shared/verb-demos.ts` (`npm run local`, `?puzzle=9` to `12`, never in the rotation) |
 | Landscape (bush, boulder, rock, reeds): rules in the engine, 3D props in `src/client/scene/props.ts`, ground props in `diorama.ts` | `src/shared/engine.ts`, `src/client/scene/` | `engine.test.ts` (landscape rules), browser pane check |
 | Paper-kit puzzles (retired from the rotation; engine rule fixtures) | `src/shared/paper-puzzles.ts` | `npm run test:unit` (`engine.test.ts`; the masonry and bridge rules of 2026-12-04 differ from `paper_kit.py`) |
 | Day model (day number, puzzle for a date; `ROTATION_START` = 2026-12-09 shows puzzle 1) | `src/shared/daily.ts` | `npm run test:unit` |

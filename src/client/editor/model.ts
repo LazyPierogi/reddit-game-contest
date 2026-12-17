@@ -16,14 +16,21 @@ export const ALL_TOOLS: readonly Tool[] = [
   'water',
   'bridge',
   'wall',
-  'block',
   'house',
   'tree',
   'mill',
+  'landing',
+  'fence',
+  'lantern',
   'pickaxe',
 ];
 
-export type StartPieceKind = 'wall' | 'block' | 'tree' | LandscapeKind;
+export type StartPieceKind =
+  | 'wall'
+  | 'tree'
+  | 'landing'
+  | 'millgate'
+  | LandscapeKind;
 
 export type Brush =
   | { type: 'clear' }
@@ -97,6 +104,20 @@ export const PALETTE_ITEMS: readonly PaletteItem[] = [
     swatch: '#b87a52',
   },
   {
+    id: 'fold',
+    label: 'Sheepfold',
+    group: 'anchor',
+    brush: { type: 'anchor', kind: 'fold' },
+    swatch: '#e9e2d4',
+  },
+  {
+    id: 'garden',
+    label: 'Garden',
+    group: 'anchor',
+    brush: { type: 'anchor', kind: 'garden' },
+    swatch: '#7fa456',
+  },
+  {
     id: 'wall',
     label: 'Wall',
     group: 'piece',
@@ -104,11 +125,18 @@ export const PALETTE_ITEMS: readonly PaletteItem[] = [
     swatch: '#a69888',
   },
   {
-    id: 'block',
-    label: 'Masonry',
+    id: 'millgate',
+    label: 'Mill gate',
     group: 'piece',
-    brush: { type: 'start', kind: 'block' },
+    brush: { type: 'start', kind: 'millgate' },
     swatch: '#8f8172',
+  },
+  {
+    id: 'landing',
+    label: 'Landing',
+    group: 'piece',
+    brush: { type: 'start', kind: 'landing' },
+    swatch: '#c9b79a',
   },
   {
     id: 'tree',
@@ -186,7 +214,7 @@ export function clonePuzzle(p: Puzzle): Puzzle {
 }
 
 function remapGoalCell(goal: Goal, oldCell: string, newCell: string): Goal {
-  if (goal.type === 'walk') {
+  if (goal.type === 'walk' || goal.type === 'sheep') {
     return {
       ...goal,
       from: goal.from === oldCell ? newCell : goal.from,

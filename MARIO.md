@@ -50,3 +50,9 @@ Project-specific collaboration feedback for the Reddit Daily Games Hackathon ent
 
 - When Mario edits a puzzle and `puzzles.test.ts` then fails on plans, layouts or slack, that is a conscious choice. Do not tune the puzzle back or treat the failure as a defect. Mention it in one line at most; fix or loosen the test only when asked.
 - Why: puzzle #3 edit gave 5 plans, 51 layouts and water slack; Mario said the counts are good and he edits precisely so that this is the result. Extends the 2026-12-09 "compass, not a cage" rule.
+
+## 2026-12-17 - A rule must read in the world, and ids stay plain
+
+- A new mechanic must explain itself diegetically: the object's shape shows what drives it and what it waits for, and the after-run hint names the real cause. Never a hint that names a tool the puzzle does not have.
+- Puzzle ids follow the daily numbering (9, 10, 11...), never offsets like 901.
+- Why: the first mill gate was a stone box that did not look openable, nothing showed it needs a mill beside it, and the blocked walk suggested the pickaxe in a puzzle without one.

@@ -45,10 +45,12 @@ const PLACE_KINDS: ReadonlySet<string> = new Set<PlaceKind>([
   'water',
   'bridge',
   'wall',
-  'block',
   'house',
   'tree',
   'mill',
+  'landing',
+  'fence',
+  'lantern',
 ]);
 
 /** Shape check for untrusted action lists. Rules are checked later by replay. */

@@ -85,6 +85,8 @@ export function objectiveCells(p: Puzzle, board: Board, goal: Goal = p.main): nu
       return findStruct(board, new Set(['home']));
     case 'forest':
       return [];
+    case 'sheep':
+      return [parseCell(goal.from, n), parseCell(goal.to, n)];
   }
 }
 
@@ -110,8 +112,10 @@ export function firstTool(p: Puzzle, board: Board): Tool {
   if (goal.type === 'walk' && have.has('pickaxe')) {
     const from = parseCell(goal.from, board.size);
     const to = parseCell(goal.to, board.size);
-    if (!walkRoute(board, from, to).ok && walkBlockers(board, from, to).length > 0)
-      return 'pickaxe';
+    const walls = walkBlockers(board, from, to).filter(
+      (i) => board.cells[i]?.struct === 'wall'
+    );
+    if (!walkRoute(board, from, to).ok && walls.length > 0) return 'pickaxe';
   }
   if (goal.type === 'houses' && have.has('house')) return 'house';
   if (goal.type === 'forest' && have.has('tree')) return 'tree';

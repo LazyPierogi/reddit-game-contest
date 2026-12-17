@@ -67,11 +67,11 @@ const FIXTURES: Fixture[] = [
   },
   {
     puzzle: 1,
-    name: 'Former underpass: nobody walks over a carved block in the river',
+    name: 'Former underpass: nobody walks over a carved wall in the river',
     expect: NO_WALK,
     place: {
       water: ['B2', 'C2', 'C3', 'C4', 'D4'],
-      block: ['C3'],
+      wall: ['C3'],
       house: ['A2', 'A4'],
       mill: ['D2'],
     },
@@ -127,7 +127,7 @@ const FIXTURES: Fixture[] = [
     expect: NO_WALK,
     place: {
       water: ['A2', 'B2', 'B3', 'C3', 'C4', 'D4', 'E4', 'E5', 'F5'],
-      block: ['D4'],
+      wall: ['D4'],
       house: ['A5', 'A4', 'A3'],
       mill: ['B4'],
     },
@@ -139,7 +139,7 @@ const FIXTURES: Fixture[] = [
     expect: NO_WALK,
     place: {
       water: ['A2', 'B2', 'B3', 'C3', 'C4', 'D4', 'E4', 'E5', 'F5'],
-      block: ['D4'],
+      wall: ['D4'],
       house: ['A5', 'B6', 'B5'],
       mill: ['C2'],
     },
@@ -230,7 +230,7 @@ describe('placement rules', () => {
     );
     s = apply(p, s, { t: 'place', tool: 'bridge', cell: at('C3') });
     assert.equal(
-      check(p, s, { t: 'place', tool: 'block', cell: at('C3') }),
+      check(p, s, { t: 'place', tool: 'wall', cell: at('C3') }),
       'occupied'
     );
   });
@@ -238,7 +238,7 @@ describe('placement rules', () => {
   it('a carved object cannot be struck again', () => {
     let s = apply(p, startState(p), {
       t: 'place',
-      tool: 'block',
+      tool: 'wall',
       cell: at('C3'),
     });
     s = apply(p, s, { t: 'strike', cell: at('C3') });
@@ -252,7 +252,7 @@ describe('placement rules', () => {
 
   it('undo is a shorter replay and refunds the pickaxe', () => {
     const actions: Action[] = [
-      { t: 'place', tool: 'block', cell: at('C3') },
+      { t: 'place', tool: 'wall', cell: at('C3') },
       { t: 'strike', cell: at('C3') },
     ];
     assert.equal(remaining(p, replay(p, actions).state, 'pickaxe'), 0);
@@ -388,7 +388,6 @@ describe('landscape: bushes, boulders, rock and reeds', () => {
       tree: 3,
       mill: 1,
       wall: 1,
-      block: 1,
       pickaxe: 1,
     },
     main: { type: 'boat', text: '' },
@@ -444,7 +443,7 @@ describe('landscape: bushes, boulders, rock and reeds', () => {
   });
 
   it('reeds: the river runs through, nothing is built, people walk', () => {
-    for (const tool of ['house', 'tree', 'mill', 'wall', 'block'] as const)
+    for (const tool of ['house', 'tree', 'mill', 'wall'] as const)
       assert.equal(put(tool, 'C3'), 'no-building', tool);
     assert.ok(walkable(startState(p).board.cells[at('C3')]!));
     const s = replay(
@@ -480,23 +479,23 @@ describe('landscape: bushes, boulders, rock and reeds', () => {
 });
 
 describe('masonry is never walked over', () => {
-  const p: Puzzle = { ...puzzle(1), set: { water: 3, block: 2, pickaxe: 2 } };
+  const p: Puzzle = { ...puzzle(1), set: { water: 3, wall: 2, pickaxe: 2 } };
   const at = (ref: string) => parseCell(ref, p.size);
 
   it('carved on meadow it is a passage; carved on water an arch for the river only', () => {
     const s = replay(p, [
-      { t: 'place', tool: 'block', cell: at('C3') },
+      { t: 'place', tool: 'wall', cell: at('C3') },
       { t: 'place', tool: 'water', cell: at('B2') },
       { t: 'place', tool: 'water', cell: at('C2') },
-      { t: 'place', tool: 'block', cell: at('C2') },
+      { t: 'place', tool: 'wall', cell: at('C2') },
     ]).state;
     const cell = (ref: string) => s.board.cells[at(ref)]!;
     assert.equal(walkable(cell('C3')), false); // uncarved
     const carved = replay(p, [
-      { t: 'place', tool: 'block', cell: at('C3') },
+      { t: 'place', tool: 'wall', cell: at('C3') },
       { t: 'place', tool: 'water', cell: at('B2') },
       { t: 'place', tool: 'water', cell: at('C2') },
-      { t: 'place', tool: 'block', cell: at('C2') },
+      { t: 'place', tool: 'wall', cell: at('C2') },
       { t: 'strike', cell: at('C3') },
       { t: 'strike', cell: at('C2') },
     ]).state.board;
@@ -569,7 +568,7 @@ describe('water and routes', () => {
   it('uncarved masonry on water stops the flow; carving restores it', () => {
     const blocked = replay(p, [
       ...river,
-      { t: 'place', tool: 'block', cell: at('C3') },
+      { t: 'place', tool: 'wall', cell: at('C3') },
     ]).state;
     assert.ok(!flowDistances(blocked.board).has(at('C4')));
     assert.equal(boatRoute(blocked.board).ok, false);

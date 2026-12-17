@@ -65,6 +65,13 @@
 - 2026-12-07: Spring look (Mario). The spring cell is drawn as plain water, like a placed tile (terrain channel, always full); rules are unchanged. The old stone-rimmed pool asset is kept as `pond()` in `src/client/scene/props.ts` for the decor drawer (no rules, not offered to players yet). It was first tried as a boulder-like start piece and removed again: a rule piece must never look like decoration.
 - 2026-12-04: Rule changes after Mario's first play (all as recommended; detail in [GAME_DESIGN.md](GAME_DESIGN.md#rule-changes-after-the-first-play)). (1) Main goals vary over the week: 3 walks, 2 mills, 2 boats, 1 riverside; a main goal is never met on the start board. (2) Every house counts in house goals, homes included; the bakery does not. (3) A bridge only spans the river: land on both sides on one axis, river on the other; walkers use only its two ends. (4) Nobody walks on masonry: carved on meadow it is a passage, carved on water an arch for river and boat; only bridges cross water. The underpass trick is retired and the player's masonry block left the daily sets. Puzzles 2, 4, 5, 6 and 8 were redesigned and the whole week re-proved. (5) Neighbouring houses face one way. The paper kit (`docs/prototype/paper_kit.py`) still has the old masonry rule; it is no longer the reference.
 
+### Week 2 verbs
+
+- 2026-12-17: Mario stopped drafting puzzles 9 and 10: the game has too few verbs, and the stone wall and the masonry block do the same job (the block is in no puzzle or daily set any more). From a brainstorm of 10 verbs he chose four: **landing** (a villager rides the river from one landing to another), **fence and sheep** (a goal that keeps the sheep apart from a place), **lantern** (a night walk on a lit path), **mill gate** (a stone gate that opens when a mill beside it turns). Rejected for now: ford (takes the point out of the bridge), well (a second water source muddles live water), turning houses and terrain height (too costly), pushing a boulder (later). Rules are being specified in GAME_DESIGN.md.
+- 2026-12-17: Landing constraints (Mario): the people's landing must read at a glance as different from the boat's jetty. Bridge and landing may share a puzzle with two walkers, but verbs come in one at a time, so the first landing puzzle has no bridge.
+- 2026-12-17: Landings redesigned after Mario played #10: Mario's boat is the ferry (it calls at landings on its way, people ride downstream or across), no red canoe; the landing is flat stones, a plank step and a flag that is up only when the boat calls there. Second pass the same day: blue flag where a walker boards, red where they get off, hoisted when the landing gets its job; a failed ride still plays (ride to the next stop, or wait on the landing) so the player sees which landing is wrong.
+- 2026-12-17: Rule choices (Mario): landings come both as a player piece and as a start piece; the fence has a wicket (people pass, sheep do not); house windows light the street; the mill gate stands on meadow only in version 1. The masonry block is gone from engine, solver, editor and scene; the mill gate replaces it. Rules in [GAME_DESIGN.md](GAME_DESIGN.md#week-2-verbs-decided-2026-12-17). Built in engine, solver, editor, scene and Bring to life on 2026-12-17; seen in the browser on the four demo boards, not yet on a phone or on Reddit.
+
 ## Third-Party Provenance
 
 | Asset | Source | License | Where |
@@ -80,6 +87,7 @@
 - Spike questions (feasibility, sharing, performance, daily content): see [HANDOFF_TECH_SPIKE.md](HANDOFF_TECH_SPIKE.md).
 - Playtest the Trick of the Day puzzles on a phone in Reddit (replaces the paper playtest). Watch: does each trick feel fair? #8 "The spring house" (new 2026-12-08) has not been played by anyone yet.
 - Reddit-native hooks to use: Devvit Journeys, flair, comments, streaks, snoovatars.
+- Week 2 verbs: should a bridge stand only over flowing water? Today it may stand on a puddle, which the solver never tries (matters only with sheep). Landings, fences and lanterns now count as plan pieces in `openness`; confirm that is the plan count Mario wants. New in-game copy (tool lessons, goal rules) needs a `mario-voice` pass. Art pass for the new props (the lantern glow is small; the raised gate door pokes above the roof).
 
 ## Maintenance Notes
 

@@ -220,8 +220,8 @@ describe('focus and preview rules', () => {
 
   it('teaches an arch only on a fresh water drop under carvable stone', () => {
     const water = { t: 'place', tool: 'water', cell: 12 } as const;
-    for (const kind of ['wall', 'block'] as const) {
-      const puzzle = { ...p, start: [{ kind, cell: 'C3' }] };
+    {
+      const puzzle = { ...p, start: [{ kind: 'wall' as const, cell: 'C3' }] };
       const wet = apply(puzzle, startState(puzzle), water);
       assert.equal(archTarget(puzzle, wet, water), 12);
       assert.equal(archTarget(puzzle, wet), null); // Undo or restore

@@ -72,7 +72,9 @@ async function start(): Promise<void> {
   const { Diorama } = await scene;
   const diorama = new Diorama({ canvas, maxPixelRatio: 1.5, insets });
   (await perf).perfHud(diorama, $('perf'));
-  const saved = replay(puzzleForDay(data.dayKey), data.progress?.actions ?? []);
+  const puzzle = puzzleForDay(data.dayKey);
+  const saved = replay(puzzle, data.progress?.actions ?? []);
+  diorama.setWalks([puzzle.main, ...puzzle.stars].filter((g) => g.type === 'walk'));
   diorama.sync(saved.state.board);
   diorama.settleWater();
   diorama.relayout();

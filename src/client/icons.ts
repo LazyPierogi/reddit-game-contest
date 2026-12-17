@@ -201,18 +201,74 @@ const ICON_SVG: Record<Tool, string> = {
   <path d="M19.4 18.6l-1.2 2.2 1.4 2.1" fill="none" stroke="#746150" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
 </svg>`,
 
-  // Chunky 3/4 isometric limestone masonry keep / block.
-  block: `<svg class="tool-icon" viewBox="0 0 40 40" width="34" height="34" aria-hidden="true" focusable="false">
-  <ellipse cx="20" cy="34.2" rx="12" ry="2.4" fill="#6d5843" opacity="0.22"/>
-  <!-- Left sunlit stone face -->
-  <path d="M8.5 15.8L20 21.6v12.2L8.5 28Z" fill="#efe4d2" stroke="#7c6c58" stroke-width="1.15" stroke-linejoin="round"/>
-  <!-- Right shaded stone face -->
-  <path d="M31.5 15.8L20 21.6v12.2L31.5 28Z" fill="#d3c1a8" stroke="#7c6c58" stroke-width="1.15" stroke-linejoin="round"/>
-  <!-- Sunlit top face -->
-  <path d="M20 9.6l11.5 6.2L20 21.6 8.5 15.8Z" fill="#faf4ea" stroke="#7c6c58" stroke-width="1.15" stroke-linejoin="round"/>
-  <!-- Ashlar stone seams -->
-  <path d="M8.8 21.8L20 27.6l11.2-5.8M14.2 18.8v5.8M25.8 24.6v5.8" fill="none" stroke="#8d7c67" stroke-width="1" stroke-linecap="round" opacity="0.72"/>
-  <path d="M12.8 15.5l7.2-3.8" stroke="#ffffff" stroke-width="1.2" stroke-linecap="round" opacity="0.85"/>
+  // Landing: a red flag on a pole over flat bank stones and a plank step at the water.
+  landing: `<svg class="tool-icon" viewBox="0 0 40 40" width="34" height="34" aria-hidden="true" focusable="false">
+  <defs>
+    <linearGradient id="ic-landing-water" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#358fa9"/>
+      <stop offset="50%" stop-color="#65c4d2"/>
+      <stop offset="100%" stop-color="#358fa9"/>
+    </linearGradient>
+  </defs>
+  <!-- Water -->
+  <path d="M4 30.5h32v4.2c0 .9-.7 1.6-1.6 1.6H5.6c-.9 0-1.6-.7-1.6-1.6Z" fill="url(#ic-landing-water)"/>
+  <path d="M8 33.4c2 .8 4 .8 6 0M24 33.6c2 .8 4 .8 6 0" fill="none" stroke="#f4fcff" stroke-width="1.2" stroke-linecap="round" opacity="0.9"/>
+  <!-- Flat bank stones -->
+  <ellipse cx="9.6" cy="29.2" rx="5" ry="2.3" fill="#c8b8a0" stroke="#7c6c58" stroke-width="1"/>
+  <ellipse cx="16.8" cy="28.6" rx="3.6" ry="1.9" fill="#e6dccb" stroke="#7c6c58" stroke-width="1"/>
+  <!-- Plank step over the water -->
+  <rect x="20" y="26.6" width="14" height="3.4" rx="1.1" fill="#d9a06a" stroke="#6b3f22" stroke-width="1"/>
+  <path d="M24.6 26.8v3M29.2 26.8v3" stroke="#6b3f22" stroke-width="0.8"/>
+  <rect x="22" y="30" width="2" height="4.6" rx="0.8" fill="#8b552e"/>
+  <rect x="31" y="30" width="2" height="4.6" rx="0.8" fill="#8b552e"/>
+  <!-- Flag pole with a red pennant -->
+  <rect x="9.2" y="5.4" width="2.4" height="23.4" rx="1.1" fill="#a1673c" stroke="#6b3f22" stroke-width="0.9"/>
+  <circle cx="10.4" cy="5" r="1.7" fill="#f0bd4c" stroke="#7d5318" stroke-width="0.8"/>
+  <path d="M11.6 7.2h15.6l-4.4 4.6 4.4 4.6H11.6Z" fill="#d8573f" stroke="#7b3217" stroke-width="1.05" stroke-linejoin="round"/>
+  <path d="M13 9.2h9" stroke="#f6a87b" stroke-width="1.1" stroke-linecap="round" opacity="0.85"/>
+</svg>`,
+
+  // Low wooden fence with a little wicket gate: sheep stop, people pass.
+  fence: `<svg class="tool-icon" viewBox="0 0 40 40" width="34" height="34" aria-hidden="true" focusable="false">
+  <defs>
+    <linearGradient id="ic-fence-wood" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#e5b47e"/>
+      <stop offset="100%" stop-color="#b87a46"/>
+    </linearGradient>
+  </defs>
+  <ellipse cx="20" cy="33.6" rx="15" ry="2.6" fill="#6d5843" opacity="0.22"/>
+  <!-- Rails -->
+  <rect x="4" y="16.4" width="32" height="3" rx="1.4" fill="#c58a52" stroke="#6b3f22" stroke-width="0.95"/>
+  <rect x="4" y="24.4" width="32" height="3" rx="1.4" fill="#c58a52" stroke="#6b3f22" stroke-width="0.95"/>
+  <!-- Pickets with round tops -->
+  <path d="M6 12.8a2 2 0 0 1 4 0V33H6Z" fill="url(#ic-fence-wood)" stroke="#6b3f22" stroke-width="1"/>
+  <path d="M30 12.8a2 2 0 0 1 4 0V33h-4Z" fill="url(#ic-fence-wood)" stroke="#6b3f22" stroke-width="1"/>
+  <!-- Wicket gate between the posts, slightly ajar -->
+  <path d="M13.6 14.4h12.2v17.4H13.6Z" fill="none" stroke="#6b3f22" stroke-width="1.2" stroke-linejoin="round"/>
+  <path d="M15 15.4l9.6 15.4" stroke="#d9a06a" stroke-width="2" stroke-linecap="round"/>
+  <path d="M17.2 14.6v17M20 14.6v17M22.8 14.6v17" stroke="#e7bd8a" stroke-width="2.2" stroke-linecap="round"/>
+  <circle cx="24.4" cy="23" r="1" fill="#f2c45a" stroke="#6b3f22" stroke-width="0.6"/>
+</svg>`,
+
+  // Wooden post with a warm glowing lantern and a soft halo.
+  lantern: `<svg class="tool-icon" viewBox="0 0 40 40" width="34" height="34" aria-hidden="true" focusable="false">
+  <defs>
+    <radialGradient id="ic-lantern-halo" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#ffe7a0" stop-opacity="0.95"/>
+      <stop offset="100%" stop-color="#ffe7a0" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <circle cx="22" cy="12.8" r="10.5" fill="url(#ic-lantern-halo)"/>
+  <ellipse cx="17" cy="34.2" rx="7" ry="2" fill="#6d5843" opacity="0.24"/>
+  <!-- Post and arm -->
+  <rect x="14.6" y="8" width="3.6" height="26" rx="1.6" fill="#a1673c" stroke="#6b3f22" stroke-width="1"/>
+  <path d="M16.4 8.6h6.6" stroke="#6b3f22" stroke-width="1.8" stroke-linecap="round"/>
+  <!-- Lantern -->
+  <path d="M19.4 10.6h5.4l.8 1.8h-7Z" fill="#6b3f22"/>
+  <rect x="19.2" y="12.4" width="5.8" height="6.8" rx="1.4" fill="#ffd66b" stroke="#6b3f22" stroke-width="1"/>
+  <path d="M22.1 12.6v6.4" stroke="#c9853a" stroke-width="0.8" opacity="0.8"/>
+  <rect x="19.8" y="19.2" width="4.6" height="1.6" rx="0.6" fill="#6b3f22"/>
+  <circle cx="21" cy="14.2" r="0.9" fill="#ffffff" opacity="0.9"/>
 </svg>`,
 };
 

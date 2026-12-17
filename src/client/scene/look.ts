@@ -116,9 +116,9 @@ export const LEVEL = {
   bed: -0.3,
   water: -0.12,
   slabBottom: -1.25,
-  /** Top of an old masonry building (granary, gatehouse): its carved opening
-   *  must clear a walker (about 0.51 tall at ACTOR.walkerScale). */
-  blockTop: 0.74,
+  /** Top of a mill gate's drum. Its raised door clears a walker (about 0.51
+   *  tall at ACTOR.walkerScale). */
+  gateTop: 1.2,
 } as const;
 
 /**
@@ -137,6 +137,35 @@ export const BASE = {
   /** Strength of the painted relief. */
   bump: 1.6,
 } as const;
+
+/**
+ * Night puzzles (a lit walk): dusk light. Cheap on mobile: no point lights;
+ * lanterns and windows glow by emission, and lit cells get a warm ground pool.
+ */
+export const NIGHT = {
+  sun: 0xa9b8e8,
+  sunIntensity: 1.05,
+  sky: 0x8d94c4,
+  ground: 0x6a4e5c,
+  hemiIntensity: 0.5,
+  exposure: 0.9,
+  envIntensity: 0.3,
+  /** Windows always glow at night (0..1). */
+  windowGlow: 0.85,
+  /** Warm pool on a lit cell: colour and strength. */
+  pool: 0xffc66b,
+  poolOpacity: 0.42,
+} as const;
+
+/** How long a mill gate takes to rise once its mill turns. */
+export const GATE = { riseMs: 900, drumTurns: 1.5 } as const;
+
+/**
+ * A landing's flag running up its pole: after the placing squish, then a
+ * steady pull. `furled` is the cloth's width at the foot; `turn` swings the
+ * cloth off square to the camera (radians) so it reads as cloth, not a sticker.
+ */
+export const HOIST = { delayMs: 260, ms: 1100, furled: 0.2, turn: -0.45 } as const;
 
 export const MOTION = {
   rotateMs: 520,
