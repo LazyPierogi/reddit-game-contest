@@ -6,12 +6,15 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { replacePuzzleInSource } from './puzzles-serializer.mjs';
 
+// Mario, 2026-12-17: plans 3 to 10, layouts at least 10 with no upper limit,
+// slack shown not judged. Keep in step with OPENNESS in
+// src/shared/puzzles.test.ts, including the week 1 exceptions.
 const OPENNESS = {
-  plans: { min: 2, max: 3 },
-  layouts: { min: 10, max: 50 },
+  plans: { min: 3, max: 10 },
+  layouts: { min: 10 },
 };
-
-const LAYOUT_MAX_EXCEPTION = { 1: 100 };
+const PLANS_MIN_EXCEPTION = { 1: 2, 4: 2, 5: 2 };
+const SEARCH_CAP = 5000;
 
 const VALID_TOOLS = new Set([
   'water',
@@ -130,9 +133,7 @@ export function localEditorPlugin() {
             const startEval = engine.evaluate(puzzle, board);
             const startMainMet = Boolean(startEval.main);
 
-            const layoutsMax =
-              LAYOUT_MAX_EXCEPTION[puzzle.id] ?? OPENNESS.layouts.max;
-            const cap = Math.max(layoutsMax + 150, 200);
+            const cap = SEARCH_CAP;
 
             const open = solver.openness(puzzle, cap);
             const solvable = open.layouts > 0;
@@ -140,14 +141,11 @@ export function localEditorPlugin() {
             const sample = solvable ? solver.solve(puzzle) : null;
             const durationMs = Math.round(performance.now() - t0);
 
+            const plansMin = PLANS_MIN_EXCEPTION[puzzle.id] ?? OPENNESS.plans.min;
             const plansOk =
-              open.plans >= OPENNESS.plans.min &&
-              open.plans <= OPENNESS.plans.max;
-            const layoutsOk =
-              !open.capped &&
-              open.layouts >= OPENNESS.layouts.min &&
-              open.layouts <= layoutsMax;
-            const exactOk = solvable && slackTools.length === 0;
+              open.plans >= plansMin && open.plans <= OPENNESS.plans.max;
+            const layoutsOk = open.layouts >= OPENNESS.layouts.min;
+            const exactOk = solvable;
             const startOk = !startMainMet;
             const allOk = solvable && startOk && exactOk && plansOk && layoutsOk;
 
@@ -161,10 +159,9 @@ export function localEditorPlugin() {
               cap,
               slack: slackTools,
               rules: {
-                plansMin: OPENNESS.plans.min,
+                plansMin,
                 plansMax: OPENNESS.plans.max,
                 layoutsMin: OPENNESS.layouts.min,
-                layoutsMax,
                 plansOk,
                 layoutsOk,
                 exactOk,

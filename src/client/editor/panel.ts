@@ -211,7 +211,7 @@ export function mountEditor(host: EditorHost): EditorController {
       const hint = document.createElement('p');
       hint.className = 'ed-tip';
       hint.textContent =
-        'Checks 3★ solvability, exact resource set (no slack), and openness (2–3 plans, 10–50 layouts).';
+        'Checks 3★ solvability and openness (3–10 plans, at least 10 layouts). Slack is shown for information; judge it by playing the trap.';
       reportEl.append(hint);
       return;
     }
@@ -274,7 +274,7 @@ export function mountEditor(host: EditorHost): EditorController {
       formatDelta(r.plans, prevPlans)
     );
     addMetric(
-      `Layouts (${r.rules.layoutsMin}–${r.rules.layoutsMax})`,
+      `Layouts (${r.rules.layoutsMin}+)`,
       `${r.layouts}${r.capped ? '+' : ''}`,
       r.rules.layoutsOk,
       formatDelta(r.layouts, prevLayouts)
@@ -285,7 +285,7 @@ export function mountEditor(host: EditorHost): EditorController {
         ? '—'
         : r.slack.length === 0
           ? 'Exact ✓'
-          : `Slack: ${r.slack.join(', ')}`,
+          : `Slack (fine): ${r.slack.join(', ')}`,
       r.rules.exactOk
     );
     addMetric(
@@ -336,10 +336,9 @@ export function mountEditor(host: EditorHost): EditorController {
         cap: 0,
         slack: [],
         rules: {
-          plansMin: 2,
-          plansMax: 3,
+          plansMin: 3,
+          plansMax: 10,
           layoutsMin: 10,
-          layoutsMax: 50,
           plansOk: false,
           layoutsOk: false,
           exactOk: false,

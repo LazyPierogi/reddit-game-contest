@@ -43,6 +43,7 @@ Avoid: AI-slop look, on-the-nose Reddit theming (karma, Snoo), common ideas (spa
 - [docs/PROJECT_MEMORY.md](docs/PROJECT_MEMORY.md): current truth, decisions, open questions.
 - [docs/GAME_DESIGN.md](docs/GAME_DESIGN.md): game design spec (experience, rules, tile catalog, art direction, first five minutes).
 - [docs/HANDOFF_TECH_SPIKE.md](docs/HANDOFF_TECH_SPIKE.md): next phase, technical spike brief and findings.
+- [docs/HANDOFF_WEEK2_PUZZLES.md](docs/HANDOFF_WEEK2_PUZZLES.md): next phase, ideas then layout for puzzles 9 to 16.
 - [docs/prototype/](docs/prototype/): paper prototype kit and the reference rules engine (`paper_kit.py`).
 - [docs/STARTUP_CHECKLIST.md](docs/STARTUP_CHECKLIST.md): orientation and bootstrap integrity.
 - [docs/CODEBASE_MAP.md](docs/CODEBASE_MAP.md): ownership map.

@@ -1,9 +1,10 @@
 // Proof for every daily puzzle ("Trick of the Day", docs/GAME_DESIGN.md):
 // 1. the solver finds a solution with the main goal and three stars;
-// 2. the daily set is exact: one tile fewer of any kind makes three stars impossible;
-// 3. the obvious plan (the trap) meets the main goal with exactly two stars;
-// 4. the main goal needs work: it is not met on the start board;
-// 5. the puzzle is open enough: 2 to 3 plans and 10 to 50 layouts (design rule 8).
+// 2. the obvious plan (the trap) meets the main goal with exactly two stars;
+// 3. the main goal needs work: it is not met on the start board;
+// 4. the puzzle is open enough: 3 to 10 plans and at least 10 layouts (design
+//    rule 8). Slack (a spare tile) is allowed; the trap proves it does not make
+//    3 stars easy.
 
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
@@ -15,55 +16,38 @@ import {
   type Action,
   type PlaceKind,
   type Puzzle,
-  type Tool,
 } from './engine.ts';
 import { PUZZLES, puzzleById } from './puzzles.ts';
-import { openness, slack, solve } from './solver.ts';
+import { openness, solve } from './solver.ts';
 
 /**
  * Openness standard (docs/GAME_DESIGN.md, Puzzle Design Rule 8; Mario,
- * 2026-12-07). Plans are the different ways to solve the structure (river,
- * carved stone, bridge); layouts also count where houses, trees and mills stand.
+ * 2026-12-17). Plans are the different ways to solve the structure (river,
+ * carved stone, bridge); layouts also count where houses, trees and mills
+ * stand. Plans: 3 to 10, more is too loose. Layouts: at least 10, no upper
+ * limit. The trap below keeps 3 stars thoughtful. The search stops at
+ * `SEARCH_CAP` layouts so the test stays fast; a puzzle that reaches it is
+ * far too loose and fails.
  */
 const OPENNESS = {
-  plans: { min: 2, max: 3 },
-  layouts: { min: 10, max: 50 },
+  plans: { min: 3, max: 10 },
+  layouts: { min: 10 },
 };
+const SEARCH_CAP = 5_000;
+
+/**
+ * Week 1 puzzles built under the old 2 to 3 plans standard that keep 2 plans
+ * (Mario, 2026-12-17: new puzzles move within 3 to 10; these stay as they are
+ * until he reworks them). Remove an id when its puzzle reaches 3 plans.
+ */
+const PLANS_MIN_EXCEPTION: Record<number, number> = { 1: 2, 4: 2, 5: 2 };
 
 /**
  * Puzzles that wait for a redesign (Mario, 2026-12-07). Remove an id when its
- * puzzle is rebuilt; the test below fails for an entry that is already in the band.
+ * puzzle is rebuilt; the test below fails for an entry that is already above
+ * the floor.
  */
 const PENDING_REDESIGN = new Set<number>([]);
-
-/**
- * Agreed exceptions to the layout limit (Mario, 2026-12-08). #1 is the gentle
- * first day: once houses beside the spring counted as riverside, it had 95
- * layouts. Its 2 plans and its trick did not change, so it stays.
- */
-const LAYOUT_MAX_EXCEPTION: Record<number, number> = { 1: 100, 3: 100 };
-
-/**
- * Agreed exceptions to the plans limit (Mario, 2026-12-09). #2 was playtested
- * in the local editor with +1 water (breathing slack) and softer reeds terrain:
- * 8 plans and 48 layouts keep 3 stars thoughtful while making the puzzle far
- * more fun and expressive. See .agents/skills/puzzle-design/SKILL.md.
- * #3 (Mario, 2026-12-10) follows the same living-experiment rule: +1 water,
- * a flourish tree and soft terrain (reeds, rock) give 6 plans and about 85
- * layouts. Layout limits for #1 and #3 are caps for the bounded search, not
- * targets.
- */
-const PLANS_MAX_EXCEPTION: Record<number, number> = { 2: 8, 3: 8 };
-
-/**
- * Intentional slack per puzzle (Mario, 2026-12-09): breathing slack (extra
- * shaping tile) or flourish pieces (non-goal decor like tree: 1) added for
- * Creativity (Design/Construction) without weakening the 2-star trap.
- */
-const INTENTIONAL_SLACK: Record<number, readonly Tool[]> = {
-  2: ['water', 'tree'],
-  3: ['water', 'tree'],
-};
 
 type Plan = { place: Partial<Record<PlaceKind, string[]>>; pickaxe?: string[] };
 
@@ -109,24 +93,25 @@ const TRAPS: Record<number, Plan> = {
     },
     pickaxe: ['C3'],
   },
-  // The river takes the gatehouse; Barb's houses box her in.
+  // The shortest river to the mill runs down the wall beside the spring and
+  // along the bakery's street: it cuts Barb off from the bakery.
   6: {
     place: {
-      water: ['A2', 'A3', 'B3', 'C3', 'D3', 'E3'],
-      bridge: ['B3'],
-      house: ['A4', 'B5'],
-      tree: ['D4', 'D5', 'E5'],
+      water: ['A2', 'B2', 'C2', 'D2', 'D3', 'D4'],
+      house: ['A3', 'A4'],
+      tree: ['B3', 'B4', 'B5'],
     },
-    pickaxe: ['C3', 'C2'],
+    pickaxe: ['C2'],
   },
-  // Three houses around Mario close his doors: the town is built, but he is boxed in.
+  // The river takes the gate in the wall straight to the jetty; the town is
+  // built, but Mario is boxed in and cannot reach the bakery.
   7: {
     place: {
-      water: ['B2', 'C2', 'D2', 'E2', 'E3', 'E4', 'E5'],
-      house: ['A4', 'A6', 'B5'],
-      mill: ['C3'],
+      water: ['B2', 'C2', 'C3', 'D3', 'E3', 'E4', 'E5', 'E6'],
+      house: ['A4', 'A6', 'B4'],
+      mill: ['B3'],
     },
-    pickaxe: ['D2'],
+    pickaxe: ['D3'],
   },
   // The river runs around the village, so no house stands on its bank.
   5: {
@@ -171,33 +156,25 @@ describe('daily puzzles', () => {
         assert.ok(solve(p), 'solver finds main + three stars');
       });
 
-      it('has no unintended slack in the daily set', () => {
-        const allowed = new Set(INTENTIONAL_SLACK[p.id] ?? []);
-        const unintended = slack(p).filter((t) => !allowed.has(t));
-        assert.deepEqual(unintended, []);
-      });
-
       it('is open enough (plans and layouts)', () => {
-        // One layout past the limit is enough to know a puzzle is too loose.
-        const maxLayouts = LAYOUT_MAX_EXCEPTION[p.id] ?? OPENNESS.layouts.max;
-        const maxPlans = PLANS_MAX_EXCEPTION[p.id] ?? OPENNESS.plans.max;
-        const { plans, layouts } = openness(p, maxLayouts + 1);
+        const { plans, layouts, capped } = openness(p, SEARCH_CAP);
+        const minPlans = PLANS_MIN_EXCEPTION[p.id] ?? OPENNESS.plans.min;
         const inBand =
-          plans >= OPENNESS.plans.min &&
-          plans <= maxPlans &&
-          layouts >= OPENNESS.layouts.min &&
-          layouts <= maxLayouts;
-        const seen = `${plans} plans, ${layouts} layouts`;
+          !capped &&
+          plans >= minPlans &&
+          plans <= OPENNESS.plans.max &&
+          layouts >= OPENNESS.layouts.min;
+        const seen = `${plans} plans, ${layouts} layouts${capped ? ' (search cap reached)' : ''}`;
         if (PENDING_REDESIGN.has(p.id))
           assert.equal(
             inBand,
             false,
-            `${seen}: in band, remove from PENDING_REDESIGN`
+            `${seen}: in the standard, remove from PENDING_REDESIGN`
           );
         else
           assert.ok(
             inBand,
-            `${seen}: need ${OPENNESS.plans.min} to ${maxPlans} plans and ${OPENNESS.layouts.min} to ${maxLayouts} layouts`
+            `${seen}: need ${minPlans} to ${OPENNESS.plans.max} plans and at least ${OPENNESS.layouts.min} layouts`
           );
       });
 

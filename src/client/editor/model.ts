@@ -188,7 +188,6 @@ export type ResolverReport = {
     plansMin: number;
     plansMax: number;
     layoutsMin: number;
-    layoutsMax: number;
     plansOk: boolean;
     layoutsOk: boolean;
     exactOk: boolean;

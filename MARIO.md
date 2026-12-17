@@ -56,3 +56,9 @@ Project-specific collaboration feedback for the Reddit Daily Games Hackathon ent
 - A new mechanic must explain itself diegetically: the object's shape shows what drives it and what it waits for, and the after-run hint names the real cause. Never a hint that names a tool the puzzle does not have.
 - Puzzle ids follow the daily numbering (9, 10, 11...), never offsets like 901.
 - Why: the first mill gate was a stone box that did not look openable, nothing showed it needs a mill beside it, and the blocked walk suggested the pickaxe in a puzzle without one.
+
+## 2026-12-17 - Plans 3 to 10; update the rules, not Mario's puzzle
+
+- Openness standard: 3 to 10 plans, at least 10 layouts (no upper limit), slack untested. Stay inside 3 to 10 when laying out new puzzles. 2 plans is too few, more than 10 is too loose.
+- When Mario's hand-made puzzles exceed a documented limit, change the rule and the tests to match what he built. Do not tune his puzzle back.
+- Why: #6, #7 and #8 had 5 to 8 plans (up to 679 layouts) and he called that better: most freedom and creativity for players, and the puzzles still take thought. The trap (obvious plan scores 2 stars) is the guard that matters. Week 1's #1, #4 and #5 (2 plans) stay by exception until he reworks them.

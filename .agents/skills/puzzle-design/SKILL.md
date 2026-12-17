@@ -18,13 +18,12 @@ Living-experiment guide for crafting Clayhaven puzzles. Solver numbers are a **c
 1. **Start board unmet:** `evaluate(p, startBoard(p)).main === false`.
 2. **Solvable for 3★:** `solve(p)` finds a valid 3-star solution.
 3. **The trick still holds:** the obvious plan (the trap fixture in `src/shared/puzzles.test.ts`) reaches the main goal with **2 stars**, never 3. Thinking is still required.
-4. **Real choice:** at least **2** distinct 3★ plans (`plans >= 2`), never a single brittle pixel-hunt answer.
+4. **Real choice:** **3 to 10** distinct 3★ plans (Mario, 2026-12-17), never a single brittle pixel-hunt answer and never a free-for-all. Week 1's #1, #4 and #5 (2 plans) are grandfathered in `PLANS_MIN_EXCEPTION`.
 
 **Soft guides (compass for tuning, override when playtesting proves higher fun):**
-- **Openness baseline:** `2–3` plans and `10–50` layouts (`openness()` in `src/shared/solver.ts`). Expanding `plans` (e.g. to `6–10`) via breathing slack is welcome as long as `layouts` stay bounded and the 3★ trick stays intact.
-- **Exact set baseline:** `slack()` reports tools that can drop by 1 and still allow 3★. Treat non-empty slack as a prompt to ask *why* it is there:
-  - Keep **intentional breathing slack** (e.g. `+1 water`) and **flourish pieces** (e.g. `tree: 1`) when they lift playfeel and visual craft.
-  - Trim accidental slack that makes the obvious plan score 3★ or collapses the puzzle's tension.
+- **Openness standard (rewritten 2026-12-17):** `3` to `10` plans and at least `10` layouts, no upper limit on layouts (`openness()` in `src/shared/solver.ts`). Mario's hand-made puzzles reached 5 to 8 plans (up to 679 layouts) and played better than the old 2 to 3 band; he then set 3 to 10 as the line and asked new puzzles to stay inside it for now. The tests search up to 5,000 layouts and fail at the cap.
+- **Slack is welcome and untested:** `slack()` still reports tools that can drop by 1 and still allow 3★, shown in the editor for information. Keep breathing slack (e.g. `+1 water`), flourish pieces (e.g. `tree: 1`) and spare tools when they lift playfeel. The only guard is invariant 3: the obvious plan must still score 2★. If a spare tile makes a new obvious plan reach 3★, trim it.
+- **Finding the trap:** `node --experimental-strip-types --no-warnings=ExperimentalWarning tools/find-traps.ts <id>` lists rivers that meet the main goal and which star each houses/trees/mills layout misses. Re-run it whenever a start board changes, then update the fixture in `puzzles.test.ts`.
 
 ## Workflow
 
@@ -36,7 +35,7 @@ Living-experiment guide for crafting Clayhaven puzzles. Solver numbers are a **c
    *Done when:* all hard invariants hold and every item in `slack` is intentional.
 4. **Playtest for fun and visual charm.** Switch to `Play mode` in the editor and play both the obvious 2★ trap and at least two distinct 3★ solutions, hitting `Bring to life` to check routes, silhouettes, and diorama composition.
    *Done when:* 3★ still feels earned, multiple solutions feel genuinely different, and the finished village looks good enough to share.
-5. **Save and lock in proofs.** Click `Save map` (writes `src/shared/puzzles.ts`), update `src/shared/puzzles.test.ts` (trap fixture plus any intentional slack/openness exceptions with a brief rationale), run `npm run test:unit`, update the puzzle table in `docs/GAME_DESIGN.md`, and regenerate its inline still in `src/client/stills/` if the start board changed.
+5. **Save and lock in proofs.** Click `Save map` (writes `src/shared/puzzles.ts`), update `src/shared/puzzles.test.ts` (the trap fixture; there are no openness or slack exceptions any more), run `npm run test:unit`, update the puzzle table in `docs/GAME_DESIGN.md`, and regenerate its inline still in `src/client/stills/` if the start board changed.
    *Done when:* `npm run test:unit` is green and docs match the saved puzzle.
 
 ## Reference Case: Puzzle #2 ("Houses by the water", 2026-12-09)
