@@ -336,6 +336,14 @@ describe('lanterns and lit windows', () => {
     assert.equal(walkRoute(far, at('A1'), at('A5'), true).ok, false);
   });
 
+  it('a mill lights its neighbours too: its windows glow', () => {
+    // The tray here has no mill: stand one on the start board by hand.
+    const b = startState(p).board;
+    b.cells[at('D1')]!.struct = 'mill';
+    const l = litCells(b);
+    for (const ref of ['C1', 'D2']) assert.ok(l.has(at(ref)), ref);
+  });
+
   it('a row of houses lights the street', () => {
     const b = board(p, [place(p, 'house', 'B3'), place(p, 'house', 'B4')]);
     assert.equal(walkRoute(b, at('A1'), at('A5'), true).ok, true);

@@ -447,12 +447,12 @@ export function openGates(board: Board): Set<number> {
 }
 
 /** Buildings whose windows glow at night and light the cells beside them. */
-const LIT_WINDOWS: ReadonlySet<StructKind> = new Set(['house', 'home', 'bakery']);
+const LIT_WINDOWS: ReadonlySet<StructKind> = new Set(['house', 'home', 'bakery', 'mill', 'millA']);
 
 /**
  * Cells lit at night: a lantern lights its own cell and its four neighbours;
- * the windows of every house (homes and the bakery included, Mario: every
- * lit window lights) light the cells beside it.
+ * the windows of every house and mill (homes and the bakery included,
+ * Mario: every lit window lights) light the cells beside it.
  */
 export function litCells(board: Board): Set<number> {
   const lit = new Set<number>();

@@ -124,7 +124,9 @@ export const VERB_DEMOS: readonly Puzzle[] = [
       { kind: 'bakery', cell: 'C5' },
     ],
     start: [],
-    set: { lantern: 2, house: 2, water: 2, mill: 1 },
+    // One water only: with two, a mill (its windows light too) and the houses
+    // light the way and the lanterns go unused.
+    set: { lantern: 2, house: 2, water: 1, mill: 1 },
     main: {
       type: 'walk',
       from: 'A1',
