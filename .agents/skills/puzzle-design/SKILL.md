@@ -40,18 +40,15 @@ Living-experiment guide for crafting Clayhaven puzzles. Solver numbers are a **c
 
 ## Operating Model: The Draft Loop (Haiku loop)
 
-Works with any agent that can run a shell command: Claude, Codex or Gemini through their CLI.
+The host agent can be Claude, Codex or Antigravity (Gemini). Each drafts, verifies and talks to Mario; Haiku 5.5 is the sweep worker they all call the same way.
 
 Mario approved this on 2026-12-18, after a second round (week 2, puzzles 9 to 16) and his own edits showed it works consistently.
 
-1. **Claude drafts** a board (anchors, start, set, goals) and a first trap, in a scratch gate script that reports plans, layouts, a 3★ solution, main goal unmet at start, and the trap's 2★. The scratch gate reads the draft, not the repo, so it is a fast filter and never proof.
-2. **Another agent takes the long sweeps** (Haiku 5.5 High, Codex or Gemini; only when Mario asks). The sweep is a plain command any agent can run from a shell, so the loop never depends on one harness. Hand over a brief with one question, the exact command, the files it may read, and the numbers to return, and tell it to change no files. Ways to launch (run from the repo root):
-   - Claude CLI: `claude -p --model haiku "<brief>"` (flags checked against `claude --help`)
-   - Codex CLI: `codex exec -C . -s read-only --ephemeral -o <scratch dir>/sweep.txt "<brief>"` (the answer lands in the file; flags checked against `codex exec --help` on 2026-12-18, not yet run for a sweep)
-   - Gemini CLI: `gemini -p "<brief>"` (flag from its documentation; not installed on Mario's machine on 2026-12-18, so unverified)
-   - Inside Herdr, delegate with `/herdr-delegate` instead (see CLAUDE.md).
-   Typical sweeps: exhaustive plan or layout counts, trap hunting (`tools/find-traps.ts <id>`), blast-radius checks after a rule change (for example "how many puzzles change if a mill beside the spring turns"). Keep the brief and the returned numbers in the scratchpad, not in the repo.
-3. **Claude verifies.** Re-run the key numbers on the repo itself (`npm run test:unit`, `tools/find-traps.ts`), fix or redraw the draft, and repeat until the gate is green. Never pass another agent's numbers on unchecked.
+1. **The host agent drafts** a board (anchors, start, set, goals) and a first trap, in a scratch gate script that reports plans, layouts, a 3★ solution, main goal unmet at start, and the trap's 2★. The scratch gate reads the draft, not the repo, so it is a fast filter and never proof.
+2. **Haiku 5.5 High takes the long sweeps** (only when Mario asks). Whoever runs this skill (Claude, Codex or Antigravity/Gemini) calls Haiku through the Claude CLI from the repo root; any agent that can run a shell command can do it:
+   `claude -p "<brief>" --model claude-haiku-5-5 --effort high --no-session-persistence --allowed-tools "Bash(node:*),Read"`
+   Put the prompt first: the tool list is variadic and swallows a prompt that follows it. Verified on 2026-12-18: Haiku 5.5 ran `tools/find-traps.ts` in the repo and answered in about 14 s. Under Claude Code itself you may use a subagent instead. The brief holds one question, the exact command, and the numbers to return; Haiku changes no files (read-only tools only). Typical sweeps: exhaustive plan or layout counts, trap hunting (`tools/find-traps.ts <id>`), blast-radius checks after a rule change (for example "how many puzzles change if a mill beside the spring turns"). Keep the brief and the returned numbers in the scratchpad, not in the repo.
+3. **The host agent verifies.** Re-run the key numbers on the repo itself (`npm run test:unit`, `tools/find-traps.ts`), fix or redraw the draft, and repeat until the gate is green. Never pass Haiku's numbers on unchecked.
 4. **Mario plays and edits** in the local editor. His edits are final: a failing plans, layouts or trap test after his edit is reported in one line, then the fixture is re-found with `tools/find-traps.ts`. Do not tune his board back. Test fixtures must read cells from the puzzle (not hard-code a moved home).
 5. **After adding a new kind of board element** (a new tool or start piece), save one puzzle in the editor and check the saved block still holds it. `src/shared/puzzles-serializer.test.ts` round-trips all puzzles, so extend `tools/puzzles-serializer.mjs` and `VALID_TOOLS` in `tools/local-editor-plugin.mjs` first.
 6. **Close the round:** stills for the changed ids, a `mario-voice` pass on scene and hint, then docs and commit when Mario asks.

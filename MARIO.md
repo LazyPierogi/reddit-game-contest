@@ -65,6 +65,6 @@ Project-specific collaboration feedback for the Reddit Daily Games Hackathon ent
 
 ## 2026-12-18 - The draft loop is the way to lay out puzzles
 
-- Claude drafts a board and checks it in a scratch gate; another agent (Haiku 5.5 High, Codex or Gemini, launched through its CLI, only when Mario asks) does long sweeps; Claude verifies on the repo; Mario plays and edits, and his edits are final. Full steps are in the `puzzle-design` skill.
+- The host agent (Claude, Codex or Antigravity/Gemini) drafts a board and checks it in a scratch gate; Haiku 5.5 High, called through the Claude CLI (`claude -p`), does long sweeps only when Mario asks; the host agent verifies on the repo; Mario plays and edits, and his edits are final. Full steps are in the `puzzle-design` skill.
 - After a new kind of board element is added, check that the editor save keeps it (serializer round-trip test).
 - Why: Mario asked to record it only after a second round proved it works consistently. It did on puzzles 9 to 16, and he said to write it down.
