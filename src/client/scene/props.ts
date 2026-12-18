@@ -35,7 +35,7 @@ export type PropSpec = {
   seed: number;
   /** Mill gate: world directions (bit 0 +z, 1 +x, 2 -z, 3 -x) that hold a
    *  mill. Fence: its neighbours and wickets (see fence()). Landing: 1 where a walker boards Mario's boat, 2 where one
-   *  gets off. */
+   *  gets off. Spring: bits 0..3 closed rim sides, bits 4..7 board-edge sides, bits 8..11 springhead side (1-hot). */
   links?: number;
 };
 
@@ -1714,6 +1714,185 @@ function jetty(): THREE.Group {
 }
 
 /**
+ * Fixed water source (Spring): an organic sculpted-stone cairn along the back
+ * edge of the spring pool, built purely from layered rocks (large stones at
+ * the bottom sealing the full water width down to the riverbed, medium stones
+ * in the middle, smaller crown stones on top) with moss tucked in the seams,
+ * a glossy water trickle, splash foam, and a live ripple ring. Front and side
+ * banks stay natural grass/water so the pool opens cleanly in any direction.
+ *
+ * `links` bitmask (world dirs: 0 +z south, 1 +x east, 2 -z north, 3 -x west):
+ * - bits 0..3: closed sides (non-water, non-mill/landing)
+ * - bits 4..7: outer board-edge sides
+ * - bits 8..11: 1-hot side hosting the springhead cairn + trickle
+ */
+const SPRING_ROT = [0, Math.PI / 2, Math.PI, -Math.PI / 2] as const;
+let springTrickleMat: THREE.MeshStandardMaterial | null = null;
+function trickleMaterial(): THREE.MeshStandardMaterial {
+  if (!springTrickleMat) {
+    springTrickleMat = new THREE.MeshStandardMaterial({
+      color: PALETTE.waterShallow,
+      roughness: 0.22,
+      metalness: 0.02,
+    });
+  }
+  return springTrickleMat;
+}
+
+const SPRING_STONE_COLS = [
+  PALETTE.boulder,
+  PALETTE.boulderLight,
+  STONE_TINTS[0]!,
+  STONE_TINTS[2]!,
+  PALETTE.stoneDark,
+] as const;
+
+function spring(seed: number, links: number): THREE.Group {
+  const edgeMask = (links >> 4) & 0xf;
+  const headMask = (links >> 8) & 0xf;
+  const root = new THREE.Group();
+  const rnd = random(seed * 313 + 79);
+
+  for (let d = 0; d < 4; d++) {
+    const bit = 1 << d;
+    if (!(headMask & bit)) continue;
+    const isEdge = (edgeMask & bit) !== 0;
+    const leftEdge = (edgeMask & (1 << ((d + 1) & 3))) !== 0;
+    const rightEdge = (edgeMask & (1 << ((d + 3) & 3))) !== 0;
+
+    const side = new THREE.Group();
+    side.rotation.y = SPRING_ROT[d]!;
+
+    // Stretch all the way across the water channel into both banks; pull in
+    // slightly only on an end that meets a rounded island corner (CORNER=0.25).
+    const xL = isEdge && rightEdge ? -0.34 : -0.45;
+    const xR = isEdge && leftEdge ? 0.34 : 0.45;
+    const span = xR - xL;
+    const xMid = (xL + xR) / 2;
+    const backZ = isEdge ? 0.445 : 0.415;
+
+    const addStone = (
+      x: number,
+      y: number,
+      z: number,
+      sx: number,
+      sy: number,
+      sz: number,
+      colIdx: number,
+      rx = 0,
+      ry = 0,
+      rz = 0
+    ) => {
+      const col = SPRING_STONE_COLS[colIdx % SPRING_STONE_COLS.length]!;
+      const s = part(blob(1), painted('plaster', col, 0.65), x, y, z, [
+        rx + jitter(rnd, 0.14),
+        ry + jitter(rnd, 0.35),
+        rz + jitter(rnd, 0.14),
+      ]);
+      s.scale.set(sx, sy, sz);
+      side.add(s);
+    };
+
+    // Tier 1 (bottom): large heavy stones spanning the full width of the water
+    // and dipping below the riverbed rim so no water gap peeks out on any side.
+    const baseCount = 5;
+    for (let k = 0; k < baseCount; k++) {
+      const t = k / (baseCount - 1);
+      const bx = xL + t * span + (k === 0 || k === baseCount - 1 ? 0 : jitter(rnd, 0.018));
+      const edgeTaper = 1 - Math.abs(t - 0.5) * 0.22;
+      const sx = (0.165 + rnd() * 0.03) * (span / 0.9);
+      const sy = isEdge ? (0.23 + rnd() * 0.03) * edgeTaper : 0.14 * edgeTaper;
+      const sz = isEdge ? 0.155 + rnd() * 0.02 : 0.13 + rnd() * 0.02;
+      const by = isEdge ? -0.145 + (1 - edgeTaper) * 0.03 : -0.075;
+      addStone(bx, by, backZ + jitter(rnd, 0.014), sx, sy, sz, seed + k);
+    }
+
+    // Subtle dark backing stones tucked behind the base gaps on outer edges so
+    // the clay slab rim stays completely sealed.
+    if (isEdge) {
+      for (let k = 0; k < 4; k++) {
+        const t = (k + 0.5) / 4;
+        const bx = xL + t * span;
+        addStone(bx, -0.19, backZ + 0.035, 0.145, 0.17, 0.11, 4);
+      }
+    }
+
+    // Tier 2 (middle): medium stones stepping inward to form a rounded cairn,
+    // leaving a small natural gap at the centre for the water trickle.
+    const midSpecs: [number, number, number, number, number, number, number][] = [
+      [xL + span * 0.13, 0.03, backZ - 0.015, 0.135, 0.105, 0.125, 1],
+      [xMid - 0.155, 0.075, backZ - 0.02, 0.145, 0.115, 0.13, 0],
+      [xMid + 0.155, 0.068, backZ - 0.015, 0.14, 0.11, 0.125, 2],
+      [xR - span * 0.13, 0.025, backZ - 0.01, 0.13, 0.1, 0.12, 3],
+    ];
+    for (const [mx, my, mz, sx, sy, sz, ci] of midSpecs) {
+      addStone(mx, my, mz, sx, sy, sz, seed + ci);
+    }
+
+    // Tier 3 (crown): smaller stones crowning the centre of the cairn.
+    const topSpecs: [number, number, number, number, number, number, number][] = [
+      [xMid - 0.075, 0.16, backZ + 0.01, 0.105, 0.082, 0.098, 1],
+      [xMid + 0.08, 0.15, backZ + 0.015, 0.098, 0.078, 0.092, 0],
+      [xMid - 0.005, 0.21, backZ + 0.03, 0.088, 0.068, 0.082, 2],
+    ];
+    for (const [tx, ty, tz, sx, sy, sz, ci] of topSpecs) {
+      addStone(tx, ty, tz, sx, sy, sz, seed + ci);
+    }
+
+    // Soft green moss tucked naturally into the seams between stones.
+    const mossSpots: [number, number, number, number, number, number, number][] = [
+      [xMid - 0.24, 0.095, backZ - 0.055, 0.058, 0.026, 0.052, PALETTE.leaf],
+      [xMid + 0.23, 0.085, backZ - 0.05, 0.055, 0.025, 0.05, PALETTE.tuft],
+      [xMid - 0.12, 0.17, backZ - 0.035, 0.05, 0.024, 0.045, PALETTE.leaf],
+      [xMid + 0.095, 0.165, backZ - 0.025, 0.046, 0.022, 0.042, PALETTE.leafDark],
+      [xMid - 0.01, 0.12, backZ - 0.065, 0.042, 0.02, 0.038, PALETTE.tuft],
+    ];
+    for (const [mx, my, mz, sx, sy, sz, col] of mossSpots) {
+      const m = part(blob(1), col, mx, my, mz);
+      m.scale.set(sx, sy, sz);
+      side.add(m);
+    }
+
+    // Low fan-shaped trickle emerging right near the waterline (narrow at top,
+    // wider where it fans out into the pool) so it never drops onto the boat.
+    const trickleMat = trickleMaterial();
+    const fan = part(
+      cyl(0.013, 0.054, 0.088, 10),
+      trickleMat,
+      xMid,
+      LEVEL.water + 0.028,
+      backZ - 0.138,
+      [0.45, 0, 0]
+    );
+    fan.scale.set(1, 1, 0.52);
+    side.add(fan);
+
+    // Sculpted white splash foam puffs hugging the wide foot of the stream.
+    const splashZ = backZ - 0.162;
+    const foamPuffs: [number, number, number, number][] = [
+      [xMid, LEVEL.water + 0.007, splashZ, 0.034],
+      [xMid - 0.04, LEVEL.water + 0.006, splashZ + 0.004, 0.025],
+      [xMid + 0.04, LEVEL.water + 0.006, splashZ + 0.004, 0.024],
+    ];
+    for (const [fx, fy, fz, fr] of foamPuffs) {
+      const puff = part(blob(fr), PALETTE.waterFoam, fx, fy, fz);
+      puff.scale.y = 0.42;
+      side.add(puff);
+    }
+
+    // Live animated splash ripple ring (renders in getWaterOverlays under static cache).
+    const ring = waterRing(0.22, 0.22, LEVEL.water + 0.01);
+    ring.position.set(xMid, LEVEL.water + 0.01, splashZ - 0.006);
+    ring.userData.springRipple = true;
+    side.add(ring);
+
+    root.add(side);
+  }
+
+  return root;
+}
+
+/**
  * Decor drawer piece (never touches the rules): a stone-rimmed pool. It was the
  * spring's look; the real spring is now plain water. Not offered to players yet.
  */
@@ -2072,7 +2251,7 @@ function buildObject(spec: PropSpec): THREE.Object3D {
     case 'garden':
       return garden(spec.seed);
     case 'spring':
-      return new THREE.Group(); // the terrain draws the spring as water
+      return spring(spec.seed, spec.links ?? 0);
     case 'jetty':
       return jetty();
     case 'bush':

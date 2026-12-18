@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import {
   flowDistances,
   litCells,
+  millTurns,
   neighbors,
   openGates,
   stepper,
@@ -77,6 +78,7 @@ type PropEntry = {
   wheel: THREE.Object3D | null;
   foam: THREE.Object3D | null;
   bubble: THREE.Object3D | null;
+  ripple: THREE.Object3D | null;
 };
 
 const _projVec = new THREE.Vector3();
@@ -439,6 +441,7 @@ export class Diorama {
       this.propsGroup.add(obj);
       const mask = this.waterNeighborMask(i);
       this.shapeBase(obj, mask);
+      const ring = obj.getObjectByName('water-ring') ?? null;
       this.props.set(i, {
         sig,
         obj,
@@ -446,6 +449,7 @@ export class Diorama {
         wheel: obj.getObjectByName('wheel') ?? null,
         foam: obj.getObjectByName('foam') ?? null,
         bubble: obj.getObjectByName('bubble') ?? null,
+        ripple: ring?.userData.springRipple ? ring : null,
       });
       if (i === placed) this.squish(obj);
       if (spec.kind === 'landing' && (spec.links ?? 0) > 0) this.hoist(obj);
@@ -494,6 +498,7 @@ export class Diorama {
         wheel: null,
         foam: null,
         bubble: null,
+        ripple: null,
       });
     });
 
@@ -546,7 +551,7 @@ export class Diorama {
     this.wetMills = new Set(
       board.cells.flatMap((c, i) =>
         (c.struct === 'mill' || c.struct === 'millA') &&
-        neighbors(board.size, i).some((n) => dist.has(n))
+        millTurns(board, dist, i)
           ? [i]
           : []
       )
@@ -1432,6 +1437,10 @@ export class Diorama {
     this.props.forEach((entry) => {
       if (entry.bubble)
         entry.bubble.position.y = 0.1 + Math.abs(Math.sin(now / 380)) * 0.05;
+      if (entry.ripple) {
+        const s = 0.21 + 0.035 * Math.sin(now / 420);
+        entry.ripple.scale.set(s, s, 1);
+      }
     });
     this.flagged.forEach((_, mesh) => {
       (mesh.material as THREE.MeshStandardMaterial).emissiveIntensity =
@@ -2054,6 +2063,33 @@ function specFor(
     case 'bakery':
       turn = buildingTurn(board, i);
       break;
+    case 'spring': {
+      let rimMask = 0;
+      let edgeMask = 0;
+      for (let d = 0; d < 4; d++) {
+        const nb = toward(board, i, d);
+        if (nb === undefined) {
+          rimMask |= 1 << d;
+          edgeMask |= 1 << d;
+        } else if (
+          !isWater(nb) &&
+          nb.struct !== 'mill' &&
+          nb.struct !== 'millA' &&
+          nb.struct !== 'landing'
+        ) {
+          rimMask |= 1 << d;
+        }
+      }
+      // Prefer an outer board-edge side (back edges North/West first) for the
+      // mossy springhead rocks; fall back to any closed land bank when inland.
+      const headOrder = [2, 3, 0, 1];
+      const headDir =
+        headOrder.find((d) => (edgeMask & (1 << d)) !== 0) ??
+        headOrder.find((d) => (rimMask & (1 << d)) !== 0);
+      const headMask = headDir !== undefined ? 1 << headDir : 0;
+      links = rimMask | (edgeMask << 4) | (headMask << 8);
+      break;
+    }
     default:
       turn = 0;
   }
