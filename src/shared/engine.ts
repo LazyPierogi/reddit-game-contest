@@ -439,7 +439,7 @@ export function openGates(board: Board): Set<number> {
   for (const g of findStruct(board, new Set(['millgate']))) {
     const turning = neighbors(board.size, g).some((m) => {
       const s = cellAt(board, m).struct;
-      return (s === 'mill' || s === 'millA') && touchesFlow(board, flowing, m);
+      return (s === 'mill' || s === 'millA') && millTurns(board, flowing, m);
     });
     if (turning) open.add(g);
   }
@@ -855,6 +855,19 @@ const touchesFlow = (
   i: number
 ): boolean => neighbors(board.size, i).some((n) => flowing.has(n));
 
+/**
+ * A mill at `i` turns beside flowing water or right beside the spring itself
+ * (Mario, 2026-12-18: the spring looks like water, so a mill beside it that
+ * stands still reads as a bug). `flowing` is `flowDistances(board)`.
+ */
+export const millTurns = (
+  board: Board,
+  flowing: Map<number, number>,
+  i: number
+): boolean =>
+  touchesFlow(board, flowing, i) ||
+  neighbors(board.size, i).some((n) => cellAt(board, n).struct === 'spring');
+
 export function checkGoal(board: Board, goal: Goal): boolean {
   const flowing = flowDistances(board);
   switch (goal.type) {
@@ -864,7 +877,7 @@ export function checkGoal(board: Board, goal: Goal): boolean {
       );
     case 'mill':
       return findStruct(board, new Set(['millA', 'mill'])).some((m) =>
-        touchesFlow(board, flowing, m)
+        millTurns(board, flowing, m)
       );
     case 'walk':
       return walkRoute(

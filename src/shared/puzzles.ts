@@ -349,6 +349,343 @@ export const PUZZLES: readonly Puzzle[] = [
     ],
     hint: { tool: 'bridge', text: 'A bridge can start at a front door.' },
   },
+
+  // ---- Week 2 (ids 9 to 16): the four new verbs, one at a time, then deeper.
+  // Laid out 2026-12-18 with the solver; see docs/GAME_DESIGN.md "Daily Content
+  // For Judging" for plans and layouts.
+  {
+    // Trick: a mill gate opens only while a mill right beside it turns, and
+    // that is the pocket C4 (walls close it on the other sides), so the river
+    // must reach B4. The 3-star river does a second job: it runs on past the
+    // houses (the spring and the river are the bank). The obvious river is
+    // the one cell B4; the houses then stand away from the water.
+    id: 9,
+    title: 'A gate that waits for water',
+    difficulty: 'Easy',
+    scene: 'The old gate has stuck again, and Mario wants his bread. It only budges when a mill turns beside it.',
+    size: 5,
+    anchors: [
+      { kind: 'spring', cell: 'A4' },
+      { kind: 'home', cell: 'B1', who: 'Mario' },
+      { kind: 'bakery', cell: 'E3' },
+    ],
+    start: [
+      ...walls('C1', 'C2', 'C5'),
+      { kind: 'millgate', cell: 'C3' },
+      ...trees('D4'),
+    ],
+    ground: reeds('E5'),
+    set: { water: 5, house: 3, tree: 3, mill: 1 },
+    main: {
+      type: 'walk',
+      from: 'B1',
+      to: 'E3',
+      text: 'Mario walks from his house to the bakery',
+    },
+    stars: [
+      {
+        type: 'houses',
+        home: 'B1',
+        n: 3,
+        text: 'Three houses stand together, Mario\'s included',
+      },
+      { type: 'riverside', n: 2, text: 'Two houses stand on the riverbank' },
+      { type: 'forest', n: 3, text: 'Three trees stand together' },
+    ],
+    hint: { tool: 'mill', text: 'A mill right beside the gate lifts it, as long as the mill has water.' },
+  },
+  {
+    // Trick (first landing, no bridge): the river is a road. Mario's boat
+    // calls at every landing beside its way, so one landing on each bank
+    // carries him across. The 3-star river also bends past his houses. The
+    // obvious river runs straight down to the jetty and the houses stay home.
+    id: 10,
+    title: 'The river is a road',
+    difficulty: 'Easy',
+    scene:
+      'The river cuts the village in two, and there is no bridge. Let the boat do the carrying, and see it to the jetty.',
+    size: 5,
+    anchors: [
+      { kind: 'spring', cell: 'A4' },
+      { kind: 'jetty', cell: 'E4' },
+      { kind: 'home', cell: 'B1', who: 'Mario' },
+      { kind: 'bakery', cell: 'D5' },
+    ],
+    start: [],
+    ground: reeds('E1', 'B5'),
+    set: { water: 6, landing: 2, house: 2 },
+    main: { type: 'boat', text: 'The boat reaches the jetty' },
+    stars: [
+      {
+        type: 'walk',
+        from: 'B1',
+        to: 'D5',
+        text: 'Mario walks from his house to the bakery',
+      },
+      {
+        type: 'houses',
+        home: 'B1',
+        n: 3,
+        text: "Three houses stand together, Mario's included",
+      },
+      { type: 'riverside', n: 2, text: 'Two houses stand on the riverbank' },
+    ],
+    hint: {
+      tool: 'landing',
+      text: 'The boat gives a lift from one landing to another further along its way.',
+    },
+  },
+  {
+    // Trick (first fence): the river is the sheep's wall from the spring down,
+    // and the gap at its end is closed with a fence, because a fence stops
+    // sheep but Barb walks through its wicket. A house in the gap would stop
+    // Barb too: that is the obvious plan, and it leaves her cut off.
+    id: 11,
+    title: 'Keep the cabbages',
+    difficulty: 'Medium',
+    scene: 'The sheep have their eyes on Barb’s cabbages. Barb would like to keep them (and still get to the bakery).',
+    size: 5,
+    anchors: [
+      { kind: 'spring', cell: 'A3' },
+      { kind: 'fold', cell: 'C1' },
+      { kind: 'garden', cell: 'C5' },
+      { kind: 'home', cell: 'D4', who: 'Barb' },
+      { kind: 'bakery', cell: 'E1' },
+    ],
+    start: [],
+    set: { water: 4, house: 1, mill: 1, fence: 2 },
+    main: {
+      type: 'sheep',
+      from: 'C1',
+      to: 'C5',
+      text: 'The sheep stay out of Barb\'s garden',
+    },
+    stars: [
+      {
+        type: 'walk',
+        from: 'D4',
+        to: 'E1',
+        text: 'Barb walks from her house to the bakery',
+      },
+      { type: 'riverside', n: 2, text: 'Two houses stand on the riverbank' },
+      { type: 'mill', text: 'A mill turns' },
+    ],
+    hint: { tool: 'fence', text: 'A fence stops sheep, but people walk right through its gate.' },
+  },
+  {
+    // Trick (first lantern): a row of houses lights the street, so houses and
+    // lanterns compete for the same cells. The 3-star plan lets the cluster
+    // of houses light Barb's way and spends one lantern on the gap. The
+    // obvious plan does that but forgets the mill beside the river.
+    id: 12,
+    title: 'Light the way',
+    difficulty: 'Medium',
+    scene:
+      'Night falls, and Barb walks to the bakery on lit ground only. Every window helps (houses are lamps too).',
+    size: 5,
+    anchors: [
+      { kind: 'spring', cell: 'C5' },
+      { kind: 'home', cell: 'B1', who: 'Barb' },
+      { kind: 'bakery', cell: 'E5' },
+    ],
+    start: [{ kind: 'boulder', cell: 'C4' }],
+    ground: reeds('A4'),
+    set: { lantern: 3, house: 2, water: 3, mill: 1 },
+    main: {
+      type: 'walk',
+      from: 'B1',
+      to: 'E5',
+      lit: true,
+      text: 'Barb walks to the bakery on lit ground',
+    },
+    stars: [
+      {
+        type: 'houses',
+        home: 'B1',
+        n: 3,
+        text: "Three houses stand together, Barb's included",
+      },
+      { type: 'riverside', n: 1, text: 'A house stands on the riverbank' },
+      { type: 'mill', text: 'A mill turns' },
+    ],
+    hint: {
+      tool: 'lantern',
+      text: 'Windows light the street too, not only lanterns.',
+    },
+  },
+  {
+    // Trick (second mill gate): one mill in the corner of the wall drives two
+    // doors at once, and Mario passes both on his way to the bakery. The
+    // obvious river runs along row A straight to the jetty and never reaches
+    // the corner, so the gates stay shut.
+    id: 13,
+    title: 'One wheel, two doors',
+    difficulty: 'Medium',
+    scene: 'Two old gates stand in the wall, and Mario has to pass both. One mill can drive them (if it stands in the right corner).',
+    size: 6,
+    anchors: [
+      { kind: 'spring', cell: 'A2' },
+      { kind: 'bakery', cell: 'F6' },
+      { kind: 'home', cell: 'B2', who: 'Mario' },
+      { kind: 'jetty', cell: 'A5' },
+    ],
+    start: [
+      ...walls('C2', 'C5', 'C6', 'E4', 'F4'),
+      { kind: 'millgate', cell: 'C3' },
+      { kind: 'millgate', cell: 'D4' },
+      ...boulders('D1'),
+    ],
+    ground: reeds('A1', 'A4', 'A6'),
+    set: { water: 7, house: 4, tree: 3, mill: 1 },
+    main: { type: 'boat', text: 'The boat reaches the jetty' },
+    stars: [
+      {
+        type: 'walk',
+        from: 'B2',
+        to: 'F6',
+        text: 'Mario walks from his house to the bakery',
+      },
+      {
+        type: 'houses',
+        home: 'B2',
+        n: 3,
+        text: 'Three houses stand together, Mario\'s included',
+      },
+      { type: 'riverside', n: 2, text: 'Two houses stand on the riverbank' },
+    ],
+    hint: { tool: 'mill', text: 'One mill can lift two gates, if it stands beside both.' },
+  },
+  {
+    // Trick (second landing, with the bridge): one bridge for one walker, the
+    // boat for the other. The bridge by the bakery is Mario's way; Barb boards
+    // upstream and gets off by her mill. The obvious plan builds the bridge
+    // and forgets that Barb is cut off by the wall on the east bank.
+    id: 14,
+    title: 'Both banks',
+    difficulty: 'Hard',
+    scene:
+      'Mario and Barb both live on the wrong bank. One bridge, one boat, and a ride that only goes downstream.',
+    size: 6,
+    anchors: [
+      { kind: 'spring', cell: 'A4' },
+      { kind: 'jetty', cell: 'F4' },
+      { kind: 'home', cell: 'C1', who: 'Mario' },
+      { kind: 'home', cell: 'D2', who: 'Barb' },
+      { kind: 'bakery', cell: 'B5' },
+      { kind: 'millA', cell: 'E5', who: 'Barb' },
+    ],
+    start: walls('D4', 'D5', 'D6'),
+    ground: reeds('A1', 'D3', 'F6'),
+    set: { water: 6, bridge: 1, landing: 2, house: 2 },
+    main: { type: 'boat', text: 'The boat reaches the jetty' },
+    stars: [
+      {
+        type: 'walk',
+        from: 'C1',
+        to: 'B5',
+        text: 'Mario walks from his house to the bakery',
+      },
+      {
+        type: 'walk',
+        from: 'D2',
+        to: 'E5',
+        text: 'Barb walks from her house to her mill',
+      },
+      {
+        type: 'houses',
+        home: 'C1',
+        n: 3,
+        text: "Three houses stand together, Mario's included",
+      },
+    ],
+    hint: {
+      tool: 'landing',
+      text: 'A bridge serves one of them. The boat can carry the other.',
+    },
+  },
+  {
+    // Trick (mill gate with fence and sheep): an open gate lets the sheep
+    // through too. The walk needs the gate open; a fence right behind it stops
+    // the flock and lets Barb pass. The obvious plan opens the gate and
+    // forgets the flock.
+    id: 15,
+    title: 'Open door, closed flock',
+    difficulty: 'Hard',
+    scene: 'Barb needs the old gate open, and the sheep are right behind her. (They have noticed the cabbages.)',
+    size: 6,
+    anchors: [
+      { kind: 'spring', cell: 'A6' },
+      { kind: 'fold', cell: 'A1' },
+      { kind: 'garden', cell: 'E5' },
+      { kind: 'home', cell: 'B2', who: 'Barb' },
+      { kind: 'bakery', cell: 'F1' },
+    ],
+    start: [
+      ...walls('C1', 'C2', 'C5', 'C6'),
+      { kind: 'millgate', cell: 'C3' },
+      ...trees('D4'),
+      ...bushes('B1'),
+    ],
+    set: { water: 4, house: 2, mill: 1, fence: 1 },
+    main: {
+      type: 'walk',
+      from: 'B2',
+      to: 'F1',
+      text: 'Barb walks from her house to the bakery',
+    },
+    stars: [
+      {
+        type: 'sheep',
+        from: 'A1',
+        to: 'E5',
+        text: 'The sheep stay out of Barb\'s garden',
+      },
+      { type: 'riverside', n: 2, text: 'Two houses stand on the riverbank' },
+      { type: 'mill', text: 'A mill turns' },
+    ],
+    hint: { tool: 'fence', text: 'An open gate lets everyone through. A fence stops the sheep, not Barb.' },
+  },
+  {
+    // Trick (lantern with landing): water needs no light, so the boat is the
+    // cheapest lit road. Only the two landings and the stretches on land need
+    // light. The obvious plan skips the river, lights the walk on foot, and
+    // never sails the boat.
+    id: 16,
+    title: 'Night ferry',
+    difficulty: 'Hard',
+    scene: 'Night again, with a river between Barb and the bakery. The water needs no lamp, only the landings do.',
+    size: 6,
+    anchors: [
+      { kind: 'spring', cell: 'A3' },
+      { kind: 'jetty', cell: 'F3' },
+      { kind: 'home', cell: 'C1', who: 'Barb' },
+      { kind: 'bakery', cell: 'D5' },
+    ],
+    start: [
+      ...bushes('A5', 'C2'),
+      ...boulders('D4', 'E5'),
+    ],
+    ground: [...reeds('A2', 'D3', 'F2'), ...rocks('D2')],
+    set: { water: 5, house: 2, mill: 1, landing: 2, lantern: 2 },
+    main: {
+      type: 'walk',
+      from: 'C1',
+      to: 'D5',
+      lit: true,
+      text: 'Barb walks to the bakery on lit ground',
+    },
+    stars: [
+      { type: 'boat', text: 'The boat reaches the jetty' },
+      {
+        type: 'houses',
+        home: 'C1',
+        n: 3,
+        text: 'Three houses stand together, Barb\'s included',
+      },
+      { type: 'mill', text: 'A mill turns' },
+    ],
+    hint: { tool: 'landing', text: 'Water needs no light, but both landings do.' },
+  },
 ];
 
 export function puzzleById(id: number): Puzzle | undefined {

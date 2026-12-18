@@ -632,11 +632,19 @@ describe('daily rotation', () => {
     );
     assert.deepEqual(
       week,
-      PUZZLES.map((p) => p.id)
+      PUZZLES.slice(0, 8).map((p) => p.id)
     );
     // The judging week order (Mario, 2026-12-08): varied tricks and goals.
     assert.deepEqual(week, [1, 2, 3, 4, 5, 6, 7, 8]);
     assert.equal(puzzleForDay(ROTATION_START).id, PUZZLES[0]!.id);
+  });
+
+  it('continues with the four new verbs in the second week', () => {
+    const week2 = [17, 18, 19, 20, 21, 22, 23, 24].map(
+      (d) => puzzleForDay(`2026-12-${String(d).padStart(2, '0')}`).id
+    );
+    assert.deepEqual(week2, [9, 10, 11, 12, 13, 14, 15, 16]);
+    assert.equal(puzzleForDay('2026-12-25').id, 1, 'then it starts over');
   });
 
   it('validates day keys', () => {

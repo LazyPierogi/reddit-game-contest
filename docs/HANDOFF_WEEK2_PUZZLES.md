@@ -26,7 +26,7 @@ Handoff for a fresh session that designs puzzles 9 to 16 (week 2). Written 2026-
 
 | Verb | Rule in one line | Aha |
 | --- | --- | --- |
-| Mill gate (`millgate`, start piece) | A wooden lift gate on meadow. It opens while a mill right beside it turns (anchor mill or a placed one touching flowing water). Pickaxe does nothing to it. | Water opens the door. |
+| Mill gate (`millgate`, start piece) | A wooden lift gate on meadow. It opens while a mill right beside it turns (anchor mill or a placed one touching flowing water or the spring). Pickaxe does nothing to it. | Water opens the door. |
 | Landing (`landing`, player piece or start piece) | People walk over it. Mario's boat is the ferry: from the spring toward the jetty it calls at landings, so a ride goes one way, downstream or across. One ride per walk, only when walking fails. | The river becomes a road. |
 | Fence and sheep (`fence`, anchors `fold`, `garden`, goal `sheep`) | Sheep must not reach the garden. They walk like people, never pass a fence, never board the boat. People pass a fence through a wicket. Water, houses, trees, mills and walls stop sheep too. | Cut the map instead of connecting it; the river is the best fence. |
 | Lantern (`lantern`, goal `walk` with `lit: true`) | A night walk keeps to lit cells. A lantern lights its cell and the four around it; every house, mill, home and the bakery lights the cells beside its windows. Open water needs no light. | A row of houses lights the street, so houses and lanterns compete for cells. |

@@ -12,7 +12,7 @@ createServer((req, res) => {
   req.on('end', () => {
     const { name, url } = JSON.parse(body);
     if (
-      !/^puzzle-\d\.webp$/.test(name) ||
+      !/^puzzle-\d+\.webp$/.test(name) ||
       !url.startsWith('data:image/webp;base64,')
     ) {
       res.statusCode = 400;

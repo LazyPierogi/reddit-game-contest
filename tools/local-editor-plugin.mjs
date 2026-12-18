@@ -24,6 +24,9 @@ const VALID_TOOLS = new Set([
   'house',
   'tree',
   'mill',
+  'landing',
+  'fence',
+  'lantern',
   'pickaxe',
 ]);
 

@@ -91,10 +91,13 @@ describe('tour content', () => {
 });
 
 describe('the tour on every daily puzzle', () => {
-  it('covers the four main goal types across the eight days', () => {
+  it('covers the five main goal types across the sixteen days', () => {
     const types = new Set(PUZZLES.map((p) => p.main.type));
-    assert.deepEqual([...types].sort(), ['boat', 'mill', 'riverside', 'walk']);
-    assert.equal(PUZZLES.length, 8);
+    assert.deepEqual(
+      [...types].sort(),
+      ['boat', 'mill', 'riverside', 'sheep', 'walk']
+    );
+    assert.equal(PUZZLES.length, 16);
   });
 
   for (const p of PUZZLES) {
@@ -157,7 +160,9 @@ describe('the tour on every daily puzzle', () => {
   }
 
   it('starts with the pickaxe where stone stands between a walker and the goal', () => {
-    for (const p of PUZZLES.filter((q) => q.main.type === 'walk')) {
+    for (const p of PUZZLES.filter(
+      (q) => q.main.type === 'walk' && (q.set.pickaxe ?? 0) > 0
+    )) {
       assert.equal(
         firstTool(p, startState(p).board),
         'pickaxe',

@@ -11,6 +11,8 @@
   },
   "include": [
     "../src/shared/**/*.test.ts",
+    "../src/client/editor/model.ts",
+    "../src/client/editor/*.test.ts",
     "../src/client/onboarding/**/*.test.ts",
     "../src/client/onboarding/geometry.ts",
     "../src/client/onboarding/lane-model.ts",

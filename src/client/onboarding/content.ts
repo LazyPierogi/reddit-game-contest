@@ -35,7 +35,7 @@ export const TOOL_LESSON: Record<Tool, { rule: string; limit: string }> = {
     limit: 'Not on water, and not in the reeds.',
   },
   mill: {
-    rule: 'A mill turns when it touches flowing water. Right beside a mill gate, it lifts the gate.',
+    rule: 'A mill turns when it touches flowing water or the spring. Right beside a mill gate, it lifts the gate.',
     limit: 'Build on dry ground outside the reeds.',
   },
   pickaxe: {
@@ -60,6 +60,12 @@ export const TOOL_LESSON: Record<Tool, { rule: string; limit: string }> = {
   },
 };
 
+/** The tray tooltip: what the piece does and where it stops, before it is picked. */
+export function toolTipText(tool: Tool): string {
+  const { rule, limit } = TOOL_LESSON[tool];
+  return `${rule} ${limit}`;
+}
+
 /** What a fixed piece does, said when the player taps it. Only pieces with a rule. */
 export const PIECE_RULE: Partial<Record<string, string>> = {
   millgate: 'The mill gate opens when a mill right beside it turns.',
@@ -76,7 +82,7 @@ export function readMs(text: string): number {
 /** The rule behind each goal; shown with the goal and when a goal chip is tapped. */
 export const GOAL_RULE: Record<Goal['type'], string> = {
   boat: 'The river must run from the spring to the jetty.',
-  mill: 'A mill turns when it touches flowing water.',
+  mill: 'A mill turns when it touches flowing water or the spring.',
   walk: "People walk on meadow, across bridges, through carved gates and open mill gates, and ride Mario's boat between landings, downstream only. Water, stone and buildings stop them. At night they keep to lit ground.",
   sheep: 'Sheep walk like people, but a fence stops them and they never take a boat.',
   houses: "Houses count when their sides touch. Mario's and Barb's homes count too.",
@@ -88,7 +94,7 @@ export const GOAL_RULE: Record<Goal['type'], string> = {
 /** Short form of GOAL_RULE for the tour card, where room is tight. */
 export const GOAL_RULE_SHORT: Record<Goal['type'], string> = {
   boat: 'Water must run from the spring to the jetty.',
-  mill: 'A mill turns beside flowing water.',
+  mill: 'A mill turns beside flowing water or the spring.',
   walk: 'Walls and water stop people. Gates and bridges let them through.',
   sheep: 'Fences, water and buildings stop sheep.',
   houses: 'Houses count when their sides touch.',
@@ -179,7 +185,7 @@ export const PICK_WHY: Partial<Record<Tool, string>> = {
   pickaxe: 'Stone stops walkers. Carve a gate.',
   house: 'Houses count when they touch.',
   tree: 'Trees count when they touch.',
-  mill: 'A mill turns beside flowing water.',
+  mill: 'A mill turns beside flowing water or the spring.',
   bridge: 'A bridge carries people over the river.',
   landing: "Mario's boat stops at landings on its way.",
   fence: 'A fence stops the sheep.',

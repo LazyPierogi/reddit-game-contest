@@ -9,6 +9,9 @@ const TOOL_ORDER = [
   'house',
   'tree',
   'mill',
+  'landing',
+  'fence',
+  'lantern',
   'pickaxe',
 ];
 
@@ -42,6 +45,9 @@ function formatGoal(goal, indent) {
   const parts = [`type: ${sq(goal.type)}`];
   if (goal.type === 'walk') {
     parts.push(`from: ${sq(goal.from)}`, `to: ${sq(goal.to)}`);
+    if (goal.lit) parts.push('lit: true');
+  } else if (goal.type === 'sheep') {
+    parts.push(`from: ${sq(goal.from)}`, `to: ${sq(goal.to)}`);
   } else if (goal.type === 'houses') {
     parts.push(`home: ${sq(goal.home)}`, `n: ${goal.n}`);
   } else if (goal.type === 'forest' || goal.type === 'riverside') {
@@ -62,7 +68,10 @@ function formatStart(start, indent) {
     if (!byKind.has(item.kind)) byKind.set(item.kind, []);
     byKind.get(item.kind).push(item.cell);
   }
-  const order = ['wall', 'block', 'tree', 'bush', 'boulder'];
+  // Kinds without a helper (millgate, landing, anything new) keep their own
+  // line. A kind that is not listed here is still written, never dropped.
+  const known = ['wall', 'block', 'millgate', 'landing', 'tree', 'bush', 'boulder'];
+  const order = [...known, ...[...byKind.keys()].filter((k) => !known.includes(k))];
   for (const kind of order) {
     const cells = byKind.get(kind);
     if (!cells || cells.length === 0) continue;
@@ -107,7 +116,11 @@ function formatGround(ground) {
 
 function formatSet(set) {
   const entries = [];
-  for (const tool of TOOL_ORDER) {
+  const tools = [
+    ...TOOL_ORDER,
+    ...Object.keys(set ?? {}).filter((t) => !TOOL_ORDER.includes(t)),
+  ];
+  for (const tool of tools) {
     const n = set?.[tool];
     if (typeof n === 'number' && n > 0) entries.push(`${tool}: ${n}`);
   }

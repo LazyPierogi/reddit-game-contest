@@ -782,9 +782,71 @@ body.night .perf {
   display: none;
 }
 
-/* Tray pieces can be dragged onto the board. */
+/* Tray pieces can be dragged onto the board; a hold shows what they do. */
 .tool {
   touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+/* Tray tooltip: above the piece, over the lane and the hand (7). */
+.tray-tip {
+  position: fixed;
+  z-index: 8;
+  box-sizing: border-box;
+  width: max-content;
+  max-width: min(260px, calc(100vw - 16px));
+  padding: 8px 11px 9px;
+  border-radius: 12px;
+  background: var(--ink);
+  color: var(--paper);
+  font: 500 13px/1.35 var(--font);
+  box-shadow: 0 6px 18px rgba(43, 36, 32, 0.32);
+  pointer-events: none;
+  animation: tray-tip-in 120ms ease-out;
+}
+
+.tray-tip[hidden] {
+  display: none;
+}
+
+.tray-tip strong {
+  display: block;
+  margin-bottom: 2px;
+  font-weight: 700;
+  color: var(--gold);
+}
+
+.tray-tip::after {
+  content: '';
+  position: absolute;
+  left: var(--arrow-x, 50%);
+  width: 10px;
+  height: 10px;
+  background: var(--ink);
+  transform: translateX(-50%) rotate(45deg);
+}
+
+.tray-tip[data-side='above']::after {
+  bottom: -4px;
+}
+
+.tray-tip[data-side='below']::after {
+  top: -4px;
+}
+
+@keyframes tray-tip-in {
+  from {
+    opacity: 0;
+    transform: translateY(3px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tray-tip {
+    animation: none;
+  }
 }
 
 .tool.lifted {

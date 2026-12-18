@@ -229,6 +229,42 @@ function remapGoalCell(goal: Goal, oldCell: string, newCell: string): Goal {
   return { ...goal };
 }
 
+/** Which anchor kinds a goal's cell reference may point at. */
+function goalCellRefs(goal: Goal): { cell: string; kinds: readonly AnchorKind[] }[] {
+  switch (goal.type) {
+    case 'walk':
+      return [
+        { cell: goal.from, kinds: ['home'] },
+        { cell: goal.to, kinds: ['home', 'bakery', 'millA', 'jetty', 'oak'] },
+      ];
+    case 'sheep':
+      return [
+        { cell: goal.from, kinds: ['fold'] },
+        { cell: goal.to, kinds: ['garden'] },
+      ];
+    case 'houses':
+      return [{ cell: goal.home, kinds: ['home'] }];
+    default:
+      return [];
+  }
+}
+
+/**
+ * Cells the goals point at that hold no anchor now, and that an anchor of
+ * `kind` could belong to. After Eraser removes Mario's home the goals still
+ * name its cell; this finds that cell again when the home is placed anew.
+ */
+function danglingCells(puzzle: Puzzle, kind: AnchorKind): string[] {
+  const held = new Set(puzzle.anchors.map((a) => a.cell));
+  const found = new Set<string>();
+  for (const goal of [puzzle.main, ...puzzle.stars]) {
+    for (const ref of goalCellRefs(goal)) {
+      if (!held.has(ref.cell) && ref.kinds.includes(kind)) found.add(ref.cell);
+    }
+  }
+  return [...found];
+}
+
 /**
  * Applies a brush to a board cell, returning a new Puzzle.
  * - `clear` removes any anchor, start piece, and ground on that cell.
@@ -236,7 +272,10 @@ function remapGoalCell(goal: Goal, oldCell: string, newCell: string): Goal {
  * - `start` replaces any anchor or start piece on that cell.
  * - `anchor` replaces any anchor or start piece on that cell; if an anchor with
  *   the same `kind` and `who` already exists elsewhere, it is moved and any
- *   goal referencing its old cell is updated automatically.
+ *   goal referencing its old cell is updated automatically. After Eraser, the
+ *   goals still name the empty cell: when exactly one such cell fits the
+ *   anchor's kind, the goals follow the new anchor there (with two erased
+ *   homes it is unclear which is which, so nothing moves).
  */
 export function applyBrush(
   puzzle: Puzzle,
@@ -296,12 +335,18 @@ export function applyBrush(
     next.stars[1],
     next.stars[2],
   ];
-  if (prevMatch && prevMatch.cell !== ref) {
-    main = remapGoalCell(main, prevMatch.cell, ref);
+  const from = prevMatch
+    ? prevMatch.cell
+    : (() => {
+        const orphans = danglingCells(next, brush.kind);
+        return orphans.length === 1 ? orphans[0] : undefined;
+      })();
+  if (from !== undefined && from !== ref) {
+    main = remapGoalCell(main, from, ref);
     stars = [
-      remapGoalCell(stars[0], prevMatch.cell, ref),
-      remapGoalCell(stars[1], prevMatch.cell, ref),
-      remapGoalCell(stars[2], prevMatch.cell, ref),
+      remapGoalCell(stars[0], from, ref),
+      remapGoalCell(stars[1], from, ref),
+      remapGoalCell(stars[2], from, ref),
     ];
   }
 

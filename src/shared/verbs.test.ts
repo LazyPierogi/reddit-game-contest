@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import {
   canStep,
   check,
+  checkGoal,
   evaluate,
   fenceCrossings,
   isNight,
@@ -390,6 +391,23 @@ describe('mill gate', () => {
   it('names the shut gate, not a wall, when it stops the walk', () => {
     const b = board(p, []);
     assert.deepEqual(walkBlockers(b, at('A1'), at('E3')), [at('C3')]);
+  });
+
+  it('opens for a mill that stands right beside the spring', () => {
+    // Mario, 2026-12-18: the spring looks like water, so a mill beside it turns.
+    const q: Puzzle = {
+      ...p,
+      anchors: [
+        { kind: 'spring', cell: 'B4' },
+        { kind: 'home', cell: 'A1', who: 'Mario' },
+        { kind: 'bakery', cell: 'E3' },
+      ],
+    };
+    const b = board(q, [place(q, 'mill', 'C4')]);
+    assert.deepEqual([...openGates(b)], [parseCell('C3', q.size)]);
+    assert.equal(checkGoal(b, { type: 'mill', text: '' }), true);
+    const far = board(q, [place(q, 'mill', 'D3')]);
+    assert.equal(checkGoal(far, { type: 'mill', text: '' }), false, 'two cells away is dry');
   });
 
   it('is closed until a mill beside it turns', () => {

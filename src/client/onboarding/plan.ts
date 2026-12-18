@@ -12,6 +12,7 @@ import {
   flowDistances,
   HOUSES,
   manhattan,
+  millTurns,
   neighbors,
   parseCell,
   replay,
@@ -237,8 +238,8 @@ export function previewFor(
       };
     }
     case 'mill':
-      return wet
-        ? { ok: true, text: 'Will turn: it touches flowing water.' }
+      return millTurns(next, flowing, cell)
+        ? { ok: true, text: 'Will turn: it touches flowing water or the spring.' }
         : { ok: true, text: 'Will stand still: no flowing water beside it yet.' };
     case 'pickaxe':
       return state.board.cells[cell]?.base === 'water'

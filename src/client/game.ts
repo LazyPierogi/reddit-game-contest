@@ -26,7 +26,13 @@ import {
 } from '../shared/engine.ts';
 import { init, loggedIn, onReddit, save, share } from './net.ts';
 import { createToolIcon } from './icons.ts';
-import { GOAL_RULE, PIECE_RULE, readMs, TOOL_LABEL } from './onboarding/content.ts';
+import {
+  GOAL_RULE,
+  PIECE_RULE,
+  readMs,
+  TOOL_LABEL,
+  toolTipText,
+} from './onboarding/content.ts';
 import { convexHull, type Pt } from './onboarding/geometry.ts';
 import { Guide } from './onboarding/guide.ts';
 import { Hand } from './onboarding/hand.ts';
@@ -39,6 +45,7 @@ import { Diorama } from './scene/diorama.ts';
 import { bringToLife, placeIdle } from './scene/life.ts';
 import { PALETTE } from './scene/look.ts';
 import type { EditorController } from './editor/panel.ts';
+import { mountTrayTip } from './tray-tip.ts';
 
 const $ = <T extends HTMLElement>(id: string) =>
   document.getElementById(id) as T;
@@ -124,6 +131,11 @@ let puzzle: Puzzle;
 let dayKey = '';
 let actions: Action[] = [];
 let state: GameState;
+const trayTip = mountTrayTip(ui.tray, (t) => ({
+  title: TOOL_LABEL[t],
+  text: toolTipText(t),
+}));
+
 let tool: Tool | null = null;
 let busy = false;
 let celebrating = false;
@@ -619,6 +631,7 @@ function renderGoals(result: Result | null): void {
 }
 
 function renderTray(): void {
+  trayTip.hide(); // the buttons below are new ones
   const tools = editor
     ? editor.getTrayTools()
     : (Object.keys(puzzle.set) as Tool[]);
@@ -632,7 +645,6 @@ function renderTray(): void {
       b.disabled = left <= 0 || busy || !guide.canSelect(t);
       b.setAttribute('aria-pressed', String(tool === t));
       b.setAttribute('aria-label', `${TOOL_LABEL[t]} (${left} left)`);
-      b.title = TOOL_LABEL[t];
       const icon = createToolIcon(t);
       const count = document.createElement('span');
       count.className = 'count';
@@ -641,6 +653,7 @@ function renderTray(): void {
       b.append(icon, count);
       b.addEventListener('click', () => {
         if (pieceDrag?.moved) return; // a drag just dropped this piece
+        if (trayTip.swallowClick()) return; // a hold showed the tip, it did not pick
         if (tool === t && guide.guidedTargets(t)) return;
         selectTool(tool === t ? null : t);
       });
@@ -1134,15 +1147,12 @@ async function start(): Promise<void> {
   const data = await init();
   dayKey = data.dayKey;
   puzzle = puzzleForDay(dayKey);
-  // The local editor also opens the week 2 verb demos (ids 9 to 12).
-  let editorPuzzles: readonly Puzzle[] = PUZZLES;
+  // The local editor opens any puzzle by id (`?puzzle=N`).
   if (import.meta.env.VITE_LOCAL_EDITOR === '1') {
-    const { VERB_DEMOS } = await import('../shared/verb-demos.ts');
-    editorPuzzles = [...PUZZLES, ...VERB_DEMOS];
     const askedId = Number(
       new URLSearchParams(window.location.search).get('puzzle')
     );
-    const matched = editorPuzzles.find((p) => p.id === askedId);
+    const matched = PUZZLES.find((p) => p.id === askedId);
     if (matched) puzzle = matched;
   }
   const restored = replay(puzzle, data.progress?.actions ?? []);
@@ -1196,11 +1206,11 @@ async function start(): Promise<void> {
     };
 
     editor = mountEditor({
-      puzzles: editorPuzzles,
+      puzzles: PUZZLES,
       getPuzzle: () => puzzle,
       applyPuzzle: applyEditedPuzzle,
       selectPuzzleById: (id) => {
-        const found = editorPuzzles.find((p) => p.id === id);
+        const found = PUZZLES.find((p) => p.id === id);
         if (found) {
           const url = new URL(window.location.href);
           url.searchParams.set('puzzle', String(id));

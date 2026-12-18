@@ -122,6 +122,55 @@ const TRAPS: Record<number, Plan> = {
     },
     pickaxe: ['D1', 'D3'],
   },
+  // Week 2. One river cell (B4) feeds the gate's mill; the houses stay away from the water.
+  9: {
+    place: {
+      water: ['B4'],
+      mill: ['C4'],
+      house: ['A1', 'A2'],
+      tree: ['D1', 'E1', 'D2'],
+    },
+  },
+  // The river runs straight down; the landings sit across from each other and the houses stay at home.
+  10: {
+    place: {
+      water: ['B4', 'C4', 'D4'],
+      landing: ['C3', 'C5'],
+      house: ['C1', 'A1'],
+    },
+  },
+  // A house closes the gap in the river's wall, and shuts Barb out with the sheep.
+  11: {
+    place: { water: ['B3', 'C3', 'D3'], mill: ['B2'], house: ['E3'] },
+  },
+  // The houses light the walk and one lantern fills the gap, but no mill stands by the river.
+  12: {
+    place: { water: ['B5', 'B4'], house: ['B2', 'B3'], lantern: ['D3'] },
+  },
+  // A short river brings the boat to the jetty and the houses stand by Mario's;
+  // no mill turns, so the gates stay shut and Mario cannot walk to the bakery.
+  13: { place: { water: ['A3', 'A4'], house: ['B3', 'B4'] } },
+  // The bridge serves Mario; Barb gets no landings.
+  14: {
+    place: {
+      water: ['B4', 'C4', 'C3', 'D3', 'E3', 'F3'],
+      bridge: ['B4'],
+      house: ['D1'],
+    },
+  },
+  // The gate opens and nothing stops the flock.
+  15: {
+    place: { water: ['A5', 'A4', 'B4'], mill: ['C4'], house: ['B5', 'B6'] },
+  },
+  // A short river and a lit walk on foot; the boat never reaches the jetty.
+  16: {
+    place: {
+      water: ['B3'],
+      mill: ['B2'],
+      house: ['D1', 'B1'],
+      lantern: ['C3'],
+    },
+  },
 };
 
 function actionsOf(plan: Plan, p: Puzzle): Action[] {
