@@ -146,18 +146,21 @@ export const BASE = {
  */
 export const NIGHT = {
   /** Silvery-blue moonlight (aimed from upper-right to match the CSS moon). */
-  sun: 0x8ea8ff,
-  sunIntensity: 0.92,
-  sky: 0x4558a8,
-  ground: 0x262044,
-  hemiIntensity: 0.52,
+  sun: 0xb6c8ff,
+  sunIntensity: 1.08,
+  sky: 0x5268ba,
+  ground: 0x3b2c4e,
+  hemiIntensity: 0.62,
   exposure: 0.88,
-  envIntensity: 0.36,
+  envIntensity: 0.48,
   /** Studio composite grading overrides for cozy twilight contrast + golden bloom. */
   bloomStrength: 0.28,
   warmth: -0.02,
   vibrance: 0.16,
   contrast: 0.11,
+  /** Subtle warm hearth lift on cottage plaster and bakery thatch at night. */
+  plasterEmissive: 0.17,
+  thatchEmissive: 0.14,
   /** Windows always glow at night (0..1) and emissive brightness for windows & lanterns. */
   windowGlow: 1,
   windowEmissive: 2.65,

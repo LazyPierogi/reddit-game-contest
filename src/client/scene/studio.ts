@@ -212,13 +212,13 @@ function buildNightEnvironment(renderer: THREE.WebGLRenderer): THREE.Texture {
   const moonDir = new THREE.Vector3(LIGHT.sunLeft, LIGHT.sunUp, -LIGHT.sunBack)
     .normalize()
     .multiplyScalar(14);
-  addPanel(10, 8, 0xb8d0ff, 2.8, [moonDir.x, moonDir.y, moonDir.z]);
+  addPanel(10, 8, 0xc8dcff, 3.0, [moonDir.x, moonDir.y, moonDir.z]);
 
   // Overhead twilight sky scrim for subtle cool sheen on curved roofs & water.
-  addPanel(16, 16, 0x6f86d6, 0.95, [0, 16, 1]);
+  addPanel(16, 16, 0x8aa2eb, 1.15, [0, 16, 1]);
 
-  // Whisper of warm amber hearth bounce from below so shadows stay storybook-soft.
-  addPanel(16, 12, 0xd88f52, 0.52, [-8, -7, 8]);
+  // Warm amber hearth bounce from below so building silhouettes & eaves stay legible.
+  addPanel(18, 14, 0xe89c58, 0.92, [-8, -7, 8]);
 
   const rt = pmrem.fromScene(envScene, 0.045);
   envScene.traverse((o) => {

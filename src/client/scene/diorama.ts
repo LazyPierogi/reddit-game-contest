@@ -35,6 +35,7 @@ import {
   buildProp,
   contactShadowMaterial,
   propSignature,
+  setBuildingNight,
   setLampGlow,
   setWindowFloor,
   tickFoam,
@@ -573,6 +574,7 @@ export class Diorama {
     this.scene.environmentIntensity = on ? NIGHT.envIntensity : STUDIO.envIntensity;
     this.terrain?.setNight(on);
     if (this.fireflies) this.fireflies.points.visible = on;
+    setBuildingNight(on);
     setLampGlow(on ? 1 : 0);
     setWindowFloor(on ? NIGHT.windowGlow : 0);
     document.body.classList.toggle('night', on);

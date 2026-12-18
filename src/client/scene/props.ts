@@ -104,6 +104,9 @@ function painted(
 }
 
 /** Warm cream plaster for cottages and bakery: subtle warm bounce keeps shadows creamy. */
+const DAY_PLASTER_EMISSIVE = 0.09;
+const DAY_THATCH_EMISSIVE = 0.07;
+let nightBuildings = false;
 let warmPlasterMat: THREE.MeshStandardMaterial | null = null;
 function warmPlaster(): THREE.MeshStandardMaterial {
   if (!warmPlasterMat) {
@@ -116,7 +119,7 @@ function warmPlaster(): THREE.MeshStandardMaterial {
       roughness: 0.88,
       metalness: 0,
       emissive: 0x45280e,
-      emissiveIntensity: 0.09,
+      emissiveIntensity: nightBuildings ? NIGHT.plasterEmissive : DAY_PLASTER_EMISSIVE,
     });
   }
   return warmPlasterMat;
@@ -135,10 +138,21 @@ function thatchMaterial(): THREE.MeshStandardMaterial {
       roughness: 0.9,
       metalness: 0,
       emissive: 0x422508,
-      emissiveIntensity: 0.07,
+      emissiveIntensity: nightBuildings ? NIGHT.thatchEmissive : DAY_THATCH_EMISSIVE,
     });
   }
   return thatchDomeMat;
+}
+
+/** Gently warms building plaster & thatch at night so silhouettes stay readable. */
+export function setBuildingNight(on: boolean): void {
+  nightBuildings = on;
+  if (warmPlasterMat) {
+    warmPlasterMat.emissiveIntensity = on ? NIGHT.plasterEmissive : DAY_PLASTER_EMISSIVE;
+  }
+  if (thatchDomeMat) {
+    thatchDomeMat.emissiveIntensity = on ? NIGHT.thatchEmissive : DAY_THATCH_EMISSIVE;
+  }
 }
 
 const WINDOW_DARK = new THREE.Color(0x2a1a10);

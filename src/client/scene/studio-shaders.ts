@@ -327,8 +327,10 @@ void main() {
 
     float combinedVis = clamp(macroAO * (1.0 - cavity * uCavityStrength), 0.14, 1.0);
     col *= multiBounceClayAO(combinedVis, col, uNight);
-    vec3 ridgeTint = mix(vec3(1.04, 1.01, 0.94), vec3(0.90, 0.98, 1.22), uNight);
-    col *= 1.0 + ridge * uRidgeLift * (1.0 + uNight * 0.45) * ridgeTint;
+    vec3 ridgeTint = mix(vec3(1.04, 1.01, 0.94), vec3(0.92, 1.00, 1.24), uNight);
+    col *= 1.0 + ridge * uRidgeLift * (1.0 + uNight * 0.65) * ridgeTint;
+    // Subtle silvery moonlight rim on convex silhouettes (roof ridges, tiles, chimneys, wheel).
+    col += ridge * uNight * vec3(0.036, 0.044, 0.068);
 
     // Delicate sunlit bloom by day; cozy golden hearth/lantern halation by night.
     if (uBloomStrength > 0.001) {
