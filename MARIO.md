@@ -62,3 +62,9 @@ Project-specific collaboration feedback for the Reddit Daily Games Hackathon ent
 - Openness standard: 3 to 10 plans, at least 10 layouts (no upper limit), slack untested. Stay inside 3 to 10 when laying out new puzzles. 2 plans is too few, more than 10 is too loose.
 - When Mario's hand-made puzzles exceed a documented limit, change the rule and the tests to match what he built. Do not tune his puzzle back.
 - Why: #6, #7 and #8 had 5 to 8 plans (up to 679 layouts) and he called that better: most freedom and creativity for players, and the puzzles still take thought. The trap (obvious plan scores 2 stars) is the guard that matters. Week 1's #1, #4 and #5 (2 plans) stay by exception until he reworks them.
+
+## 2026-12-18 - The draft loop is the way to lay out puzzles
+
+- Claude drafts a board and checks it in a scratch gate; another agent (Haiku 5.5 High, Codex or Gemini, launched through its CLI, only when Mario asks) does long sweeps; Claude verifies on the repo; Mario plays and edits, and his edits are final. Full steps are in the `puzzle-design` skill.
+- After a new kind of board element is added, check that the editor save keeps it (serializer round-trip test).
+- Why: Mario asked to record it only after a second round proved it works consistently. It did on puzzles 9 to 16, and he said to write it down.
