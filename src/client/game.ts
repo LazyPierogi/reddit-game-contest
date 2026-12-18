@@ -767,7 +767,11 @@ function removeAt(cell: number): boolean {
   const what = last.t === 'strike' ? 'Carving' : TOOL_LABEL[last.tool];
   const n = taken.dropped.length;
   const extra = n ? ` (and ${n} piece${n > 1 ? 's' : ''} that needed it)` : '';
+  const freed: Tool = last.t === 'strike' ? 'pickaxe' : last.tool;
   commit(taken.actions);
+  // With nothing in hand, taking a piece back picks its kind up again, so
+  // the next tap can put it down somewhere else.
+  if (!tool && !lane.teaching) selectTool(freed);
   speak('notice', `${what} removed${extra}`);
   return true;
 }
